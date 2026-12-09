@@ -1,0 +1,12 @@
+[Unit]
+Description=USB gadget: appear as iCON Platform M+ (MIDI)
+After=systemd-modules-load.service
+DefaultDependencies=no
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/icon-gadget.sh
+
+[Install]
+WantedBy=multi-user.target

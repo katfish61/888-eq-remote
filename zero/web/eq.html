@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<title>8-Series EQ</title>
+<style>
+/* Same look as 788T Remote: black, Arial, green = on, yellow = selected/pending, red = record. */
+:root {
+  --bg: #000; --panel: #0b0b0b; --line: #333; --dim: #777; --text: #e8e8e8;
+  --on: #3fd27a; --sel: #ffd23f; --hpf: #3fa9ff;
+  --lf: #ff5a36; --mf: #e6dc3c; --hf: #6fd35a;   /* as on the 888 EQ screen: LF red, MF yellow, HF green, HPF blue */
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: Arial, Helvetica, sans-serif;
+  -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; overflow: hidden; }
+button { font: inherit; color: inherit; background: #000; border: 2px solid #555; border-radius: 6px; cursor: pointer;
+  touch-action: manipulation; }
+button:active { transform: scale(0.96); }
+button.on { background: #0a5; border-color: #3fd27a; color: #fff; }
+
+#app { display: grid; height: 100%; padding: 0.8vh 0.8vw;
+  grid-template-columns: 1fr minmax(300px, 30vw); grid-template-rows: auto auto 1fr auto; gap: 0.8vh 0.8vw;
+  grid-template-areas: "top top" "chans chans" "curve panel" "foot foot"; }
+
+/* Top bar */
+#top { grid-area: top; display: flex; align-items: center; gap: 1vw; }
+#title { font: bold 2.8vh Arial; letter-spacing: 0.05em; }
+#title small { color: var(--dim); font-weight: normal; }
+#badge { font: bold 1.7vh Arial; padding: 0.5vh 0.8vw; border-radius: 5px; border: 2px solid #555; color: #aaa; }
+#badge.demo { border-color: #d4a000; color: #ffd23f; }
+#badge.live { border-color: #3fd27a; color: #3fd27a; }
+#badge.lost { border-color: #ff4040; color: #ff5050; }
+#top .sp { flex: 1; }
+#model { font: bold 1.8vh Arial; color: #ddd; background: #000; border: 2px solid #555; border-radius: 5px; padding: 0.4vh 0.5vw; }
+#chName { font: bold 3.2vh Arial; }
+#chName span { color: var(--dim); font-weight: normal; font-size: 2vh; margin-right: 0.6vw; }
+#chName em { color: var(--dim); font-style: normal; font-weight: normal; font-size: 2vh; margin-left: 1vw; }
+
+/* Channel strip 1-16 */
+#chans { grid-area: chans; display: grid; grid-template-columns: repeat(var(--nch, 16), minmax(0, 1fr)); gap: 0.4vw; }
+.ch { position: relative; padding: 0.5vh 0 0.7vh; text-align: center; border-radius: 6px; min-width: 0; }
+.ch b { display: block; font-size: 2.2vh; }
+.ch i { display: block; font-style: normal; font-size: 1.4vh; color: #999; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }
+.ch u { position: absolute; left: 20%; right: 20%; bottom: 3px; height: 3px; border-radius: 2px; text-decoration: none; background: transparent; }
+.ch.eq u { background: var(--on); }
+.ch.cur { border-color: var(--sel); background: #1c1700; }
+.ch.unset b { color: #777; }
+.ch.unset::after { content: "?"; position: absolute; top: 2px; right: 4px; font-size: 1.3vh; color: var(--sel); }
+
+/* Curve */
+#curveBox { grid-area: curve; position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  overflow: hidden; touch-action: none; min-height: 0; }
+#curve { position: absolute; inset: 0; width: 100%; height: 100%; }
+#curveBox.off::after { content: "EQ OFF"; position: absolute; top: 1vh; left: 50%; transform: translateX(-50%);
+  font: bold 2vh Arial; color: #ff9a3d; letter-spacing: 0.1em; }
+#hint { position: absolute; right: 1vw; top: 1vh; font-size: 1.4vh; color: #555; pointer-events: none; }
+
+/* Right panel */
+#panel { grid-area: panel; display: flex; flex-direction: column; gap: 1vh; min-height: 0; overflow-y: auto; }
+.grp { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 1vh 0.8vw; }
+.grp h3 { margin: 0 0 0.8vh; font: bold 1.5vh Arial; color: #888; letter-spacing: 0.12em; }
+.seg { display: flex; gap: 0.4vw; }
+.seg button { flex: 1 1 0; min-width: 0; padding: 1vh 0; font: bold 1.9vh Arial; }
+.seg button.on.warn { background: #6a3c00; border-color: #ff9a3d; }
+#prePost { display: flex; align-items: center; gap: 0.6vw; margin-top: 0.6vh; font-size: 1.5vh; color: #888; }
+#prePost .seg { flex: 1 1 auto; }
+.seg.mini button { padding: 0.4vh 0; font: bold 1.4vh Arial; }
+#bands button { font-size: 2.2vh; }
+#bands button[data-b="0"].cur { border-color: var(--lf); color: var(--lf); }
+#bands button[data-b="1"].cur { border-color: var(--mf); color: var(--mf); }
+#bands button[data-b="2"].cur { border-color: var(--hf); color: var(--hf); }
+#bands button.byp { text-decoration: line-through; opacity: 0.55; }
+.row { min-width: 0; display: grid; grid-template-columns: 4.5vw 1fr 4.6vh 7.5vw 4.6vh; align-items: center; gap: 0.4vw; margin: 0.9vh 0; }
+.row label { font-size: 1.7vh; color: #aaa; }
+.row input[type=range] { width: 100%; min-width: 0; accent-color: var(--on); height: 3.6vh; }
+.row .val { text-align: center; font: bold 2.2vh Arial; padding: 0.5vh 0; border-radius: 4px; background: #1c1c1c; border: 1px solid #444; }
+.row .val.pend { color: var(--sel); border-color: #6a5a00; }
+.row button { height: 4.6vh; font: bold 2.4vh Arial; padding: 0; }
+.row.disabled { opacity: 0.35; pointer-events: none; }
+
+#shapeNote { display: none; font-size: 1.4vh; color: #777; margin-top: 0.4vh; text-align: center; }
+#bShape.fixed button { opacity: 0.35; pointer-events: none; }
+#bShape.fixed + #shapeNote { display: block; }
+#eqWhere { margin-top: 0.8vh; font-size: 1.6vh; color: #aaa; line-height: 1.5; }
+#eqWhere b { color: #e8e8e8; font-weight: bold; }
+#eqWhere s { color: #666; }
+#eqWhere em { font-style: normal; color: #888; font-size: 1.4vh; }
+#floatWarn { display: none; margin-top: 0.8vh; padding: 0.7vh 0.6vw; font-size: 1.6vh; line-height: 1.4; color: #ffc060;
+  background: #2a1a00; border: 2px solid #d48a00; border-radius: 6px; }
+body.float32 #floatWarn { display: block; }
+/* Footer */
+#foot { grid-area: foot; display: flex; align-items: center; gap: 1vw; font-size: 1.5vh; color: #888; min-height: 3vh; }
+#foot .sp { flex: 1; }
+#sync { color: #666; }
+#sync.busy { color: var(--sel); }
+#foot button { padding: 0.4vh 0.8vw; font-size: 1.5vh; white-space: nowrap; }
+#sync, #note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#note.flash { color: var(--sel); }
+/* Take over: the on/off states the 888 can't report */
+.dlg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 10; align-items: center; justify-content: center; }
+.dlg.show { display: flex; }
+.dlg > div { background: var(--panel); border: 2px solid var(--sel); border-radius: 10px; padding: 2.5vh 2.5vw; max-width: 92vw; max-height: 94vh; overflow-y: auto; }
+.dlg p { font-size: 1.9vh; margin: 0 0 1.5vh; line-height: 1.4; }
+.dlg table { border-collapse: collapse; margin: 0 auto 1.5vh; }
+.dlg td { padding: 0.6vh 0.6vw; font: bold 2vh Arial; }
+.dlg td button { font: bold 1.9vh Arial; padding: 1vh 1.2vw; }
+.dlg input { font: bold 2vh Arial; width: 6em; background: #000; color: #fff; border: 2px solid #555; border-radius: 5px; padding: 0.6vh; }
+.dlg .go { display: flex; gap: 1vw; justify-content: center; }
+.dlg .go button { font: bold 2.2vh Arial; padding: 1.2vh 2.5vw; }
+.dlg .warn { color: #ffb050; }
+.dlg .chk { display: grid; grid-template-columns: repeat(8, auto); gap: 0.6vh 0.5vw; justify-content: center; margin: 0 0 1.5vh; }
+.dlg .chk button { font: bold 1.9vh Arial; padding: 1vh 0.9vw; min-width: 3.2em; }
+.dlg .chk button:disabled { opacity: 0.25; }
+
+/* Phone portrait: one column */
+@media (orientation: portrait) {
+  #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 38vh minmax(0, 1fr) auto;
+    grid-template-areas: "top" "chans" "curve" "panel" "foot"; }
+  #chans { grid-template-columns: repeat(min(var(--nch, 16), 8), minmax(0, 1fr)); }
+  #panel, .grp, .seg { min-width: 0; }
+  .row { grid-template-columns: 14vw 1fr 5vh 20vw 5vh; }
+  .ch b { font-size: 1.8vh; } .ch i { font-size: 1.1vh; }
+  #title small, #hint, #note { display: none; }
+  #chName { font-size: 2.4vh; white-space: nowrap; }
+  #top { min-width: 0; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <div id="title">8-Series EQ <small>· touch EQ</small></div>
+    <div id="badge" class="demo">DEMO</div>
+    <select id="model" title="Recorder">
+      <option value="888">888</option><option value="scorpio">Scorpio</option>
+      <option value="833">833</option><option value="833p4">833 +4</option>
+    </select>
+    <div class="sp"></div>
+    <div id="chName"><span>CH 1</span>BOOM</div>
+  </div>
+
+  <div id="chans"></div>
+
+  <div id="curveBox">
+    <canvas id="curve"></canvas>
+    <div id="hint">drag a dot · pinch for Q · double-tap = 0 dB</div>
+  </div>
+
+  <div id="panel">
+    <div class="grp">
+      <h3>EQ</h3>
+      <div class="seg" id="eqMode">
+        <button data-m="off">OFF</button><button data-m="on">ON</button>
+      </div>
+      <!-- Pre/Post can only be chosen on the 888 and isn't reported to controllers (2026-12-08): a note for the
+           "EQ reaches" line, nothing is sent. -->
+      <div id="prePost">Set on the 888:
+        <span class="seg mini"><button data-p="pre">PRE</button><button data-p="post">POST</button></span>
+      </div>
+      <div id="eqWhere"></div>
+      <div id="floatWarn">32-BIT FLOAT: ISO tracks are recorded <b>without</b> EQ. The EQ only reaches the mix, buses and outputs.</div>
+    </div>
+    <div class="grp">
+      <h3>BAND</h3>
+      <div class="seg" id="bands">
+        <button data-b="0">LF</button><button data-b="1">MF</button><button data-b="2">HF</button>
+      </div>
+      <div class="seg" style="margin-top:0.8vh">
+        <button id="bActive">ACTIVE</button>
+      </div>
+      <div class="seg" id="bShape" style="margin-top:0.8vh" title="Knob 8 press on the iCON (LF and HF only)">
+        <button data-s="0">PEAK</button><button data-s="1">SHELF</button>
+      </div>
+      <div id="shapeNote">MF is always peak</div>
+      <div class="row" data-p="f"><label>Freq</label><input type="range" min="0" max="1000" step="1">
+        <button data-d="-1">−</button><div class="val"></div><button data-d="1">+</button></div>
+      <div class="row" data-p="g"><label>Gain</label><input type="range" min="-15" max="15" step="1">
+        <button data-d="-1">−</button><div class="val"></div><button data-d="1">+</button></div>
+      <div class="row" data-p="q"><label>Q</label><input type="range" min="0" max="1000" step="1">
+        <button data-d="-1">−</button><div class="val"></div><button data-d="1">+</button></div>
+    </div>
+    <div class="grp">
+      <h3>HIGH-PASS</h3>
+      <div class="seg"><button id="hpfOn">HPF</button></div>
+      <div class="row" data-p="hpf"><label>Freq</label><input type="range" min="10" max="320" step="10">
+        <button data-d="-1">−</button><div class="val"></div><button data-d="1">+</button></div>
+    </div>
+  </div>
+
+  <div id="foot">
+    <span id="sync"></span>
+    <span class="sp"></span>
+    <span id="note"></span>
+    <button id="flatBtn">Flat band</button>
+    <button id="readBtn" class="on" title="Read this channel's EQ from the 888 again (band presses only, no sweeps)">Re-read</button>
+    <button id="roomBtn" class="on" style="display:none" title="The 888 put the iCON on 9-16 behind the Zero. The Zero leaves the 888 until you tap Zero back: power-cycle the iCON meanwhile">iCON on 9-16: fix</button>
+    <button id="backBtn" class="on" style="display:none" title="Power-cycle the iCON first and wait for it to show 1-8">Zero back</button>
+    <button id="takeBtn" title="Send this channel's page settings to the recorder by homing each value (you hear sweeps)">Take over</button>
+    <button id="liveBtn">Go live</button>
+  </div>
+</div>
+<div id="takeover" class="dlg"><div>
+  <p><b>Take over channel <span id="toCh">1</span></b>: the page sends its settings to the 888. Numbers are found by
+  driving each one to its end and counting back. <span class="warn">You will hear sweeps: not while recording.</span><br>
+  The switches below can't be found that way. Open this channel's EQ graph on the 888 and set them to what it shows
+  <i>now</i>:</p>
+  <table id="toTable"></table>
+  <div class="go"><button id="toCancel">Cancel</button><button id="toGo" class="on">Start</button></div>
+</div></div>
+
+<script>
+"use strict";
+/* ===================================================================================
+   Model
+   Each channel: mode off|pre|post, hpf {on, f}, bands[3] {active, shelf, f, g, q}.
+   "target" is what the user asked for; "conf" is what the 888 last confirmed.
+   The link (demo now, Zero later) moves conf toward target by nudging, like the knobs.
+   =================================================================================== */
+const BAND_NAMES = ["LF", "MF", "HF"];
+const BAND_COL = ["#ff5a36", "#e6dc3c", "#6fd35a"];   // the 888's own colours
+const F_MIN = 20, F_MAX = 20000, Q_MIN = 0.5, Q_MAX = 10, G_RANGE = 15;
+/* Measured on the 888 (2026-12-08, filmed tests): one knob count moves LF 10 Hz, MF and HF 100 Hz, linearly,
+   over 20 Hz-20 kHz; gain 1 dB (+-15); Q 0.1 (0.5-10). Values stay on the grid they start on (e.g. 1583 Hz moves
+   to 1483 or 1683); the ends clamp exactly to 20 Hz / 20 kHz. */
+const F_STEP = [10, 100, 100];
+/* Channels with EQ per recorder (8-Series guides: 888 v11, Scorpio v9, 833 v9).
+   Scorpio channels 17-32 have no EQ; the 833 has 8, or 12 with the +4 plugin. */
+const MODELS = { "888": { name: "888", eqCh: 16 }, scorpio: { name: "Scorpio", eqCh: 16 },
+                 "833": { name: "833", eqCh: 8 }, "833p4": { name: "833 +4", eqCh: 12 } };
+let model = MODELS[localStorage.getItem("eq8.model")] ? localStorage.getItem("eq8.model") : "888";
+let NCH = MODELS[model].eqCh;
+// Track names as the 888 last showed them (6 characters, as on the iCON's strips), kept between visits.
+// The mixer strips shorten names ("Bm1"); the channel screen shows more ("Boom 1"), so a channel-screen name
+// isn't replaced by a mixer one unless the mixer name has really changed.
+const loadJ = (k) => { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch (e) { return []; } };
+const SAVED_NAMES = loadJ("eq8.names"), MIX_NAMES = loadJ("eq8.mixnames");
+// On a channel screen the 888 shows the channel's trim gain ("-3.0d", "0.0dB") where the name goes for a moment
+// after a band press, so the name flicked to the gain (2026-12-09). Gains go to TRIM, shown beside the name.
+const GAIN_RE = /^[+-]?\d+(\.\d+)?\s*dB?$/i, TRIM = [];
+for (const o of [SAVED_NAMES, MIX_NAMES]) for (const k in o) if (GAIN_RE.test(o[k] || "")) delete o[k];
+function setTrim(ch, n) {
+  const m = (n || "").trim().match(/^([+-]?\d+(\.\d+)?)/);
+  const t = m ? `${m[1]} dB` : "";
+  if (!t || TRIM[ch] === t) return false;
+  TRIM[ch] = t; return true;
+}
+function setName(ch, n, fromMixer) {
+  n = (n || "").trim();
+  if (!n || /^EQ:/i.test(n) || GAIN_RE.test(n) || ch < 0 || ch >= 16) return false;
+  if (fromMixer) {
+    if (MIX_NAMES[ch] === n && SAVED_NAMES[ch]) return false;   // same short name as before: keep the longer one
+    MIX_NAMES[ch] = n;
+  }
+  if (target[ch].name === n && SAVED_NAMES[ch] === n) { save(); return false; }
+  target[ch].name = conf[ch].name = SAVED_NAMES[ch] = n;
+  save(); return true;
+  function save() { try { localStorage.setItem("eq8.names", JSON.stringify(SAVED_NAMES)); localStorage.setItem("eq8.mixnames", JSON.stringify(MIX_NAMES)); } catch (e) {} }
+}
+const DEMO_NAMES = ["BOOM", "BOOM2", "LAV 1", "LAV 2", "LAV 3", "LAV 4", "PLANT", "SPARE",
+                    "", "", "", "", "", "", "", ""];
+
+function newChannel(i) {
+  return {
+    name: SAVED_NAMES[i] || DEMO_NAMES[i], mode: i < 2 ? "pre" : "off",
+    iso: "pre",                        // channel -> ISO tap (read from the recorder later)
+    hpf: { on: true, f: i < 2 ? 80 : 100 },
+    bands: [
+      { active: false, shelf: true,  f: 120,  g: 0, q: 0.7 },
+      { active: i < 2, shelf: false, f: 2500, g: i < 2 ? -3 : 0, q: 2 },
+      { active: false, shelf: true,  f: 8000, g: 0, q: 0.7 },
+    ],
+  };
+}
+/* Recorder-wide state read from the recorder (demo values for now). */
+const rec = { float32: false };
+const target = Array.from({ length: 16 }, (_, i) => newChannel(i));
+const conf = JSON.parse(JSON.stringify(target));
+let cur = 0, band = 1;
+
+/* Value steps: what one knob count does on the 888 (measured). */
+const fToPos = (f) => Math.log(f / F_MIN) / Math.log(F_MAX / F_MIN);          // 0..1
+const posToF = (p) => F_MIN * Math.pow(F_MAX / F_MIN, p);
+const qToPos = (q) => Math.log(q / Q_MIN) / Math.log(Q_MAX / Q_MIN);
+const posToQ = (p) => Q_MIN * Math.pow(Q_MAX / Q_MIN, p);
+const HPF_STEP = 10, HPF_MIN = 10, HPF_MAX = 320;              // knob 5: 10 Hz a count, 10-320 Hz (filmed 2026-12-08)
+/* stepVal(param, value, counts, band): the value after that many knob counts. */
+function stepVal(p, v, d, i) {
+  if (p === "f") return clamp(v + d * F_STEP[i], F_MIN, F_MAX);
+  if (p === "g") return clamp(Math.round(v + d), -G_RANGE, G_RANGE);
+  if (p === "q") return roundQ(v + d * 0.1);
+  return clamp(v + d * HPF_STEP, HPF_MIN, HPF_MAX);             // hpf
+}
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+/* Snap a frequency to the values band i can reach from ref (the value the 888 has now): ref + k * step,
+   with the two ends reachable exactly (the 888 clamps there). */
+function roundF(f, i, ref) {
+  f = clamp(f, F_MIN, F_MAX);
+  if (f >= F_MAX || f <= F_MIN) return f;
+  const s = F_STEP[i], r = ref === undefined ? f : ref;
+  return clamp(r + Math.round((f - r) / s) * s, F_MIN, F_MAX);
+}
+function roundQ(q) { return Math.round(clamp(q, Q_MIN, Q_MAX) * 10) / 10; }
+const fmtF = (f) => f >= 1000 ? (f / 1000).toFixed(f >= 10000 ? 1 : 2).replace(/\.?0+$/, "") + "k" : f < 100 ? f.toFixed(1).replace(/\.0$/, "") : String(Math.round(f));
+const fmtG = (g) => (g > 0 ? "+" : "") + g.toFixed(0);
+const fmtQ = (q) => q.toFixed(1);
+
+/* ===================================================================================
+   Link to the 888. Two kinds with the same interface (want, busy):
+   - DemoLink: a simulated recorder that takes knob-style nudges.
+   - LiveLink: sends iCON channel-screen moves (iCON M+ guide) through the Zero's or the Pi's
+     POST /send. The 888 sends nothing back, so "conf" is what the page has sent.
+   =================================================================================== */
+const DemoLink = {
+  kind: "demo",
+  queue: new Set(),
+  timer: null,
+  want(ch, key) { this.queue.add(ch + ":" + key); if (!this.timer) this.timer = setTimeout(() => this.tick(), 40); },
+  tick() {
+    this.timer = null;
+    for (const id of [...this.queue]) {
+      const [ch, key] = id.split(":"); const c = +ch;
+      const [t, k] = getRef(target[c], key), [cf] = getRef(conf[c], key);
+      if (typeof t[k] !== "number") { cf[k] = t[k]; this.queue.delete(id); continue; }
+      const p = key.startsWith("hpf") ? "hpf" : k, bi = key.startsWith("b") ? +key[1] : 0;
+      // Nudge up to 7 counts toward the target, like a fast knob turn.
+      let v = cf[k];
+      for (let i = 0; i < 7 && v !== t[k]; i++) {
+        const nv = stepVal(p, v, t[k] > v ? 1 : -1, bi);
+        if ((t[k] > v && nv > t[k]) || (t[k] < v && nv < t[k]) || nv === v) { v = t[k]; break; }
+        v = nv;
+      }
+      cf[k] = v;
+      if (cf[k] === t[k]) this.queue.delete(id);
+    }
+    paint(false);
+    if (this.queue.size) this.timer = setTimeout(() => this.tick(), 40);
+  },
+  busy() { return this.queue.size > 0; },
+};
+
+/* MCU / iCON messages (888 tests 2026-12-07/08): SEL n = note 0x18+n-1, V-Pot n turn = CC 0x10+n-1
+   (01-0F = counts up, 41-4F = counts down), V-Pot n press = note 0x20+n-1, Bank left/right = notes 0x2E/0x2F.
+   Channel screen knobs (iCON M+ guide): 5 HPF (press = on/off), 6 gain (press = band bypass, hold > 1 s = EQ off),
+   7 freq (press = next band LF > MF > HF), 8 Q (press = peak/shelf, LF and HF). */
+const hx = (n) => n.toString(16).toUpperCase().padStart(2, "0");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/* The 888 writes the EQ screen's values on the iCON display (seen through the pass-through 2026-12-08, once the Pi
+   answered the handshake). 2 rows x 56 characters, 7 per strip. On channel N's EQ screen:
+     row 1: name, source, delay, limit, HPF freq ("80Hz"), gain ("-6dB"), freq ("120Hz" / "2.8kHz"), Q ("2.4Q")
+     row 2: "Ch N", "Source", "Delay", "Limit", "HPF-On", then across strips 6-8 the lit band:
+            "EQ Mid", "EQ Low-Shelf", "EQ High-Peak", "EQ Low-Bypassed" ...
+   Frequencies from 1 kHz up show to 100 Hz only. */
+function parseLcd(l) {
+  if (!l || l.length < 112) return null;
+  const strip = (row, i) => l.slice(row * 56 + i * 7, row * 56 + i * 7 + 7).trim();
+  const hz = (t) => { const m = t.match(/^(-?[\d.]+)\s*(k?)Hz$/); return m ? Math.round(+m[1] * (m[2] ? 1000 : 1)) : null; };
+  const chm = strip(1, 0).match(/^Ch\s*(\d+)$/);
+  const out = { ch: chm ? +chm[1] - 1 : -1, hpf: hz(strip(0, 4)),
+    hpfOn: /HPF-On/i.test(strip(1, 4)) ? true : /HPF/i.test(strip(1, 4)) ? false : null, band: null,
+    eqOff: /EQ\s+Off/i.test(l.slice(56 + 35, 112)) };   // "---EQ Off---": insert off, band values blanked
+  const m = l.slice(56 + 35, 112).match(/EQ\s+(Low|Mid|High)(?:-(Peak|Shelf|Bypassed))?/i);
+  if (m) {
+    const g = strip(0, 5).match(/^(-?\d+)\s*dB$/i), q = strip(0, 7).match(/^([\d.]+)\s*Q$/i), f = strip(0, 6);
+    Object.assign(out, { band: { low: 0, mid: 1, high: 2 }[m[1].toLowerCase()], state: (m[2] || "").toLowerCase(),
+      g: g ? +g[1] : null, q: q ? +q[1] : null, f: hz(f), fk: /kHz/i.test(f) });
+  }
+  return out;
+}
+const LiveLink = {
+  kind: "live",
+  // Served by a Pi (Zero or pass-through): talk to that Pi. Otherwise the last address used.
+  // window.EQ8_SELF is set by the ESP32 firmware, which serves the page on port 80.
+  host: location.port === "8888" || window.EQ8_SELF ? location.origin : localStorage.getItem("eq8.host") || "http://eq8.local:8888",
+  queue: new Set(), running: false, lost: false,
+  openCh: -1,      // channel whose channel screen the page opened (-1 = none / unknown)
+  bank: 0,         // 0 = channels 1-8, 1 = 9-16 (the Zero's own bank in Individual mode)
+  ctlBand: null,   // band the controller has selected; null = ask the user
+  awake: false,    // has an EQ knob been turned since SEL? (the first turn only brings up the EQ screen)
+  want(ch, key) { this.scanAt = Date.now() + 3000; this.queue.add(ch + ":" + key); this.run(); },
+  busy() { return this.queue.size > 0 || this.running || this.scanning; },
+  async send(hex) {
+    const r = await fetch(this.host + "/send", { method: "POST", body: hex });
+    if (!r.ok) throw new Error(await r.text());
+    await sleep(20);
+  },
+  // One request per press (the Zero waits between the bytes): each request to the Zero W costs ~0.25 s (2026-12-09).
+  async press(note) {
+    // Held 250 ms: 30 ms taps were ignored, and through the ESP32 (exactly 100 ms) about every other 100 ms press was
+    // too; the Zero's "100 ms" presses took ~300 ms (2026-12-09).
+    if (this.viaZero) { await this.send(`90 ${hx(note)} 7F W250 90 ${hx(note)} 00`); await sleep(100); return; }
+    await this.send(`90 ${hx(note)} 7F`); await sleep(150); await this.send(`90 ${hx(note)} 00`); await sleep(150);
+  },
+  async hold(note) { await this.send(`90 ${hx(note)} 7F`); await sleep(1500); await this.send(`90 ${hx(note)} 00`); await sleep(300); },
+  /* Turn knob by n counts, at most 15 a message. A multi-count message that would go past the bottom is ignored
+     by the 888 (seen for freq) while a 1-count message clamps, so near the bottom go one count at a time. */
+  async turn(knob, n, cur, step, min) {
+    const cc = hx(0x10 + knob - 1), msgs = [];
+    while (n) {
+      let k = Math.min(15, Math.abs(n));
+      if (n < 0 && cur - k * step < min) k = 1;
+      msgs.push(`B0 ${cc} ${hx((n < 0 ? 0x40 : 0) + k)}`);
+      cur += Math.sign(n) * k * step; n -= Math.sign(n) * k;
+    }
+    // The whole turn in one request; the Zero/Pi spaces the messages (Pi 4 pass-through: one per request).
+    if (!msgs.length) return;
+    if (this.viaZero) await this.send(msgs.join(" W25 "));
+    else for (const m of msgs) await this.send(m);
+  },
+  async toBank(b) {
+    while (this.bank < b) { await this.press(0x2F); this.bank++; await sleep(200); }
+    while (this.bank > b) { await this.press(0x2E); this.bank--; await sleep(200); }
+  },
+  /* What the 888 shows on the iCON, from the pass-through: SEL LEDs and the display line at 0x38 ("Ch1-8" on the
+     mixer screen, "Ch 1" on channel 1's screen). SEL toggles, so the page never presses it blind (2026-12-08). */
+  async screen() {
+    // hold=1: the Zero stops stepping bands for 2 s (after finishing a step), so the band we read stays lit.
+    const s = await (await fetch(this.host + "/status?hold=1", { cache: "no-store" })).json();
+    this.held = { t: Date.now(), r: parseLcd(s.lcd) };
+    const t = (s.lcd || "").slice(0x38, 0x3E).trim();
+    let m = t.match(/^Ch\s*(\d+)$/), open = m ? +m[1] - 1 : -1;
+    const lit = (s.sel || []).findIndex((x) => x === true);
+    m = t.match(/^Ch\s*(\d+)-(\d+)$/);
+    if (m) this.bank = (+m[1] - 1) >> 3;
+    if (open < 0 && !m && lit < 0) throw new Error("can't tell what the 888 shows: press Bank > then Bank < on the iCON, then try again");
+    return { open, lit };
+  },
+  async waitScreen(ok, what) {
+    for (let k = 0; k < 15; k++) { await sleep(100); const s = await this.screen(); if (ok(s)) return s; }
+    throw new Error("the 888 didn't " + what + ": nothing more was sent");
+  },
+  async openChannel(ch) {
+    let s = await this.screen();
+    if (s.open === ch) { if (this.openCh !== ch) { this.openCh = ch; this.awake = false; } return; }
+    if (s.open >= 0) {                                        // another channel's screen is up: close it first
+      await this.toBank(s.open >> 3); await this.press(0x18 + (s.open & 7));
+      s = await this.waitScreen((x) => x.open < 0 && x.lit < 0, "close channel " + (s.open + 1) + "'s screen");
+    }
+    await this.toBank(ch >> 3); await this.press(0x18 + (ch & 7));
+    await this.waitScreen((x) => x.open === ch, "open channel " + (ch + 1));
+    this.openCh = ch; this.awake = false; await sleep(300);
+  },
+  /* After the page's own SEL the 888 shows the channel screen, and the first EQ knob turn only switches it to the
+     EQ screen (take 3). When the EQ screen is already up that turn counts (live test 2026-12-08), so the page only
+     goes live from "no channel screen open" and always opens the channel itself. */
+  async readLcd() {
+    const s = await (await fetch(this.host + "/status?hold=1", { cache: "no-store" })).json();
+    return parseLcd(s.lcd);
+  },
+  /* Wait for a complete reading of the lit band that differs from prev (a band number, or null for any), seen the
+     same twice in a row: the 888 sends the new band's name a few ms before its values, so a single reading could
+     pair the new band with the old band's values (wrong values after a read through the ESP32, 2026-12-09). */
+  async readEq(prev) {
+    let last = null;
+    for (let k = 0; k < 16; k++) {
+      await sleep(last ? 60 : 100);
+      const r = await this.readLcd();
+      if (!(r && r.band != null && r.band !== prev && r.g != null && r.q != null && r.f != null)) { last = null; continue; }
+      if (last && last.band === r.band && last.g === r.g && last.q === r.q && last.f === r.f && last.state === r.state) return r;
+      last = r;
+    }
+    return null;
+  },
+  /* Bring up the EQ screen with its values: a band press (knob 7) changes nothing but the selected band, and the
+     888 redraws the lit band's values after it. Replaces the old wake turn (B0 17 01), which nudged Q when the
+     EQ screen was already up. Returns a fresh reading. */
+  async ensureEq() {
+    for (let i = 0; i < 3; i++) {
+      const before = await this.readLcd();
+      await this.press(0x26);
+      const r = await this.readEq(before && before.band != null ? before.band : null);
+      if (r) { this.ctlBand = r.band; this.awake = true; return r; }
+      const off = await this.readLcd();
+      if (off && off.eqOff) { this.awake = true; return off; }   // EQ screen up, but EQ is off (no band values)
+    }
+    this.readFailed = true;                                  // offer Take over (sweeps) as the fallback
+    throw new Error("the 888 didn't show the EQ values (is the pass-through connected?): nothing more was sent");
+  },
+  async wake() { if (this.awake) return; await this.ensureEq(); },
+  async toBand(b) {
+    if (this.ctlBand === null) await this.ensureEq();
+    if (this.ctlBand === null) throw new Error("the EQ is off on the 888: switch it to PRE to change the bands");
+    if (this.zscan) {                       // the Zero has been stepping bands: see where it is now, then go in one request
+      const fresh = this.held && Date.now() - this.held.t < 1200;
+      const now = fresh ? this.held.r : await this.readLcd();
+      if (now && now.band != null) this.ctlBand = now.band;
+      const n = (b - this.ctlBand + 3) % 3;
+      if (n) {
+        const prev = this.ctlBand;
+        // Presses held 250 ms: the 888 ignored 30 ms taps, and some 100 ms ones (2026-12-09).
+        await this.send(Array(n).fill("90 26 7F W250 90 26 00").join(" W200 "));
+        const r = await this.readEq(n === 1 ? prev : null);
+        if (r) this.ctlBand = r.band;
+      }
+    }
+    for (let tries = 0; tries < 4 && this.ctlBand !== b; tries++) {
+      const prev = this.ctlBand;
+      await this.press(0x26);
+      const r = await this.readEq(prev);
+      this.ctlBand = r ? r.band : (prev + 1) % 3;
+    }
+    if (this.ctlBand !== b) throw new Error("couldn't select " + BAND_NAMES[b] + " on the 888");
+  },
+  /* Read from 888: open the channel and read all three bands from the display (two band presses, no sweeps). */
+  reading: false, readFailed: false,
+  async readChannel(ch) {
+    this.reading = true; this.running = true; paint(false);
+    try { await this.readInto(ch); this.lost = false; this.err = ""; }
+    catch (e) { this.lost = true; this.err = e.message; this.netLost = e instanceof TypeError; console.warn("read:", e); }
+    this.reading = false; this.running = false; paint(true);
+  },
+  async readInto(ch) {
+    {
+      await this.openChannel(ch);
+      await sleep(300);
+      const pre = await this.readLcd();
+      if (pre && pre.ch === ch && pre.eqOff) {                // EQ off: the 888 blanks the band values
+        const c = conf[ch];
+        if (c.mode !== "off") { c.lastOn = c.mode; c.mode = "off"; }
+        target[ch].mode = "off";
+        if (pre.hpf != null) c.hpf.f = target[ch].hpf.f = clamp(pre.hpf, HPF_MIN, HPF_MAX);
+        throw new Error(`Ch ${ch + 1}'s EQ is off on the 888, so its bands can't be read: switch it to PRE first`);
+      }
+      let r = await this.ensureEq();
+      const seen = [];
+      for (let n = 0; n < 3; n++) {
+        seen[r.band] = r;
+        if (n < 2) { const prev = r.band; await this.press(0x26); r = await this.readEq(prev); if (!r) throw new Error("no reading after a band press"); this.ctlBand = r.band; }
+      }
+      if (seen.some((x) => !x) || seen.length !== 3) throw new Error("didn't see all three bands");
+      const c = conf[ch];
+      seen.forEach((x, bi) => {
+        const b = c.bands[bi];
+        b.g = clamp(x.g, -G_RANGE, G_RANGE); b.q = roundQ(x.q); b.f = clamp(x.f, F_MIN, F_MAX);
+        b.active = x.state !== "bypassed";
+        if (bi !== 1 && (x.state === "peak" || x.state === "shelf")) b.shelf = x.state === "shelf";
+      });
+      if (r.hpf != null) c.hpf.f = clamp(r.hpf, HPF_MIN, HPF_MAX);
+      if (r.hpfOn != null) c.hpf.on = r.hpfOn;
+      if (c.mode === "off") c.mode = c.lastOn || "pre";       // bands showing: EQ is in (Pre/Post isn't shown)
+      target[ch] = JSON.parse(JSON.stringify(Object.assign(c, { name: target[ch].name })));
+      known[ch] = true;
+      const byp = seen.filter((x) => x.state === "bypassed").length;
+      flash(`Read Ch ${ch + 1} from the 888` + (byp ? " (a bypassed band's peak/shelf isn't shown: kept the page's)" : ""));
+    }
+  },
+  /* Follow the iCON (or the 888's own controls): while the page isn't sending, read the display a few times a second
+     and copy any change on the open channel's lit band (and its HPF) into the page; follow the selected channel
+     and band too. The 888 only shows the lit band, so the other bands update when they're selected. */
+  lastLcd: "", lastBand: null,
+  /* Through the Zero (its own controller in Individual mode) the 888 only shows the Zero's lit band, so iCON changes
+     to the other bands weren't seen (2026-12-08). While idle the page steps the Zero's band button continuously and
+     follow() reads each band (about 2 s a cycle); the page's own band selection doesn't move. Not through the Pi 4 pass-through, where
+     the band is the iCON's. */
+  viaZero: null, zscan: false, lastBands: "", scanAt: 0, scanBand: null, scanning: false,
+  async scanTick() {
+    if (link !== this || this.viaZero !== true || this.zscan || this.busy() || this.lost || Date.now() < this.scanAt) return;
+    if (!known[cur] || this.openCh !== cur || this.ctlBand == null) return;
+    this.scanning = true;
+    try {
+      const prev = this.ctlBand;
+      this.scanBand = (prev + 1) % 3;
+      // A quick tap (the 888 sees press and release), so the cycle comes round sooner.
+      await this.send("90 26 7F"); await sleep(50); await this.send("90 26 00");
+      const r = await this.readEq(prev);
+      if (r) this.ctlBand = r.band;
+    } catch (e) { /* the next follow() / edit reports problems */ }
+    // follow() reads this band on the next tick (it runs before scanTick), so no extra wait: a full LF/MF/HF
+    // cycle is about 2 s (was about 5 s with a 1.2 s gap; user: MF/HF lagged behind LF/HPF).
+    this.scanning = false; this.scanAt = Date.now() + 100;
+    if (this.queue.size) this.run();
+  },
+  following: false,
+  async follow() {
+    if (this.following) return;            // a slow /status read: don't stack them up
+    this.following = true;
+    try { await this.follow1(); } finally { this.following = false; }
+  },
+  async follow1() {
+    // A lost Wi-Fi connection ("Load failed") clears itself when the box answers again; other errors wait for a tap.
+    if (link !== this || this.busy() || (this.lost && !this.netLost)) return;
+    let s;
+    try { s = await (await fetch(this.host + "/status", { cache: "no-store" })).json(); } catch (e) { return; }
+    if (this.lost) {
+      this.lost = this.netLost = false; this.err = ""; paint(false);
+      flash("Wi-Fi link back");
+      if (!known[cur]) this.want(cur, "open");             // finish the read the drop interrupted
+      return;
+    }
+    // The ESP32 restarting (uptime went back) drops the Wi-Fi too: say why, e.g. a power dip from the 888's hub.
+    if (s.uptime != null && this.uptime != null && s.uptime < this.uptime) {
+      flash(`ESP32 restarted (${s.reset || "?"})` + (s.reset === "power-dip" ? ": its power from the 888's hub dipped" : ""));
+      this.openCh = -1;
+    }
+    this.uptime = s.uptime;
+    if (this.viaZero === null) this.viaZero = "device" in s && !("icon" in s);
+    this.zscan = !!s.zscan;                 // the Zero steps the bands itself and keeps each band's display
+    // away_left (s): the ESP32 has no clock; away_until (unix time) from the Zero.
+    const left = s.away_left != null ? s.away_left : s.away_until ? s.away_until - Date.now() / 1000 : 0;
+    const away = left > 0;
+    $("roomBtn").style.display = s.extended && !away ? "" : "none";
+    const auto = away && s.away_why === "drop";
+    $("backBtn").style.display = away && !auto ? "" : "none";
+    const box = this.box = s.bridge === "esp32-s3" ? "ESP32" : "Zero";
+    $("backBtn").textContent = `${box} back`;
+    if (auto) { $("sync").textContent = `iCON reconnecting: ${box} stepped aside for ${Math.ceil(left)} s so the iCON keeps 1-8`; return; }
+    if (away) { $("sync").textContent = `${box} off the 888: power-cycle the iCON, wait for 1-8, then tap ${box} back`; return; }
+    // Through the Zero: the 888 lights its selected channel's Solo LED on every controller, so a channel chosen on
+    // the iCON (or the 888) shows up here although the Zero's own screen stays put. Open it on the Zero too.
+    if (Array.isArray(s.solo) && this.viaZero) {
+      const lit = s.solo.map((x, i) => (x ? i : -1)).filter((i) => i >= 0);
+      const key = lit.join(",");
+      if (key !== this.lastSolo) {
+        const first = this.lastSolo === undefined;
+        this.lastSolo = key;
+        const ch = lit.length === 1 ? (this.bank || 0) * 8 + lit[0] : -1;
+        if (!first && ch >= 0 && ch < NCH && ch !== cur) { cur = ch; paint(true); this.want(ch, "open"); return; }
+      }
+    }
+    const bandsKey = s.bands ? JSON.stringify(s.bands) : "";
+    if (!s.lcd || (s.lcd === this.lastLcd && bandsKey === this.lastBands) || this.busy()) return;
+    this.lastLcd = s.lcd; this.lastBands = bandsKey;
+    const r = parseLcd(s.lcd);
+    if (!r) return;
+    // Mixer screen ("Ch1-8" / "Ch9-16"): row 1 holds the bank's track names. Channel screen: strip 1 is its name.
+    const bank = s.lcd.slice(56, 63).trim().match(/^Ch\s*(\d+)-(\d+)$/);
+    if (bank) {
+      let named = false;
+      for (let i = 0; i < 8; i++) named = setName(+bank[1] - 1 + i, s.lcd.slice(i * 7, i * 7 + 7), true) || named;
+      if (named) paint(true);
+    }
+    if (r.ch >= 0 && r.ch < 16) {
+      const top = s.lcd.slice(0, 7).trim();
+      if (GAIN_RE.test(top) ? setTrim(r.ch, top) : setName(r.ch, top)) paint(true);
+    }
+    if (r.ch < 0) { if (bank) this.openCh = -1; return; }
+    if (r.ch >= NCH) return;
+    let redraw = false;
+    if (this.openCh !== r.ch) { this.openCh = r.ch; }
+    if (cur !== r.ch) { cur = r.ch; redraw = true; }
+    const c = conf[r.ch], t = target[r.ch];
+    const put = (fn) => { fn(c); fn(t); redraw = true; };
+    if (r.hpf != null && r.hpf !== c.hpf.f) put((x) => (x.hpf.f = r.hpf));
+    if (r.hpfOn != null && r.hpfOn !== c.hpf.on) put((x) => (x.hpf.on = r.hpfOn));
+    if (r.eqOff && c.mode !== "off") put((x) => { x.lastOn = x.mode; x.mode = "off"; });
+    if (r.band != null && c.mode === "off") put((x) => (x.mode = x.lastOn || "pre"));
+    // Every band the Zero has seen for this channel (it steps them itself), then the lit one.
+    const readings = [];
+    const bs = s.bands && s.bands[`Ch ${r.ch + 1}`];
+    if (bs) for (const k of ["0", "1", "2"]) if (bs[k]) { const x = parseLcd(bs[k]); if (x && x.band === +k && x.ch === r.ch) readings.push(x); }
+    if (r.band != null) {
+      this.ctlBand = r.band; this.awake = true;
+      if (r.band !== this.lastBand) {
+        this.lastBand = r.band;
+        // a band chosen on a controller, not our scan (not followed when the Zero steps bands itself)
+        if (!this.zscan && r.band !== this.scanBand) { band = r.band; redraw = true; }
+      }
+      readings.push(r);
+    }
+    for (const r of readings) {
+      const bi = r.band, b = c.bands[bi];
+      if (r.g != null && r.g !== b.g) put((x) => (x.bands[bi].g = r.g));
+      if (r.q != null && Math.abs(r.q - b.q) >= 0.05) put((x) => (x.bands[bi].q = roundQ(r.q)));
+      if (r.f != null && (r.fk ? Math.abs(r.f - b.f) > 50 : r.f !== b.f)) put((x) => (x.bands[bi].f = r.f));
+      const act = r.state !== "bypassed";
+      if (act !== b.active) put((x) => (x.bands[bi].active = act));
+      if (bi !== 1 && (r.state === "peak" || r.state === "shelf") && (r.state === "shelf") !== b.shelf)
+        put((x) => (x.bands[bi].shelf = r.state === "shelf"));
+    }
+    if (redraw) paint(true);
+  },
+  /* After a gain, Q or freq move, compare with what the 888 shows and take its value if they differ. */
+  fixes: 0,
+  async check(id, ch, bi, k) {
+    await sleep(120);
+    const r = await this.readLcd();
+    if (!r || r.band !== bi || r[k] == null) return;
+    const c = conf[ch].bands[bi], v = r[k];
+    const ok = k === "g" ? v === c.g : k === "q" ? Math.abs(v - c.q) < 0.05 : r.fk ? Math.abs(v - c.f) <= 50 : v === c.f;
+    if (ok) { this.fixes = 0; return; }
+    c[k] = k === "q" ? roundQ(v) : v;
+    flash(`888 shows ${BAND_NAMES[bi]} ${k === "g" ? v + " dB" : k === "q" ? "Q " + v : fmtF(v)}: page corrected`);
+    if (this.fixes++ < 2) this.queue.add(id);                // dial again from the 888's value
+  },
+  /* Take over (homing): drive gain, Q and freq of every band to a known end, then let apply() dial to the page's
+     values. Ends: gain -15 (1-count messages, safe at the bottom), Q 10.0 (15-count, clamps at the top), MF/HF freq
+     20.0k (15-count, then 1-counts), LF freq 20 Hz (15-count until they stop applying, then 1-counts,
+     which clamp exactly). The binary states and the lit band come from the user (takeover dialog). */
+  homing: false,
+  async home(ch) {
+    const c = conf[ch];
+    await this.openChannel(ch); await this.wake();
+    for (let bi = 0; bi < 3; bi++) {
+      await this.toBand(bi);
+      for (let i = 0; i < 31; i++) await this.send("B0 15 41");
+      c.bands[bi].g = -G_RANGE;
+      // A 15-count move that would pass an end can be ignored (HF from 70 Hz stopped at 19.72k, 2026-12-08), so every
+      // homing run finishes with single counts, which always clamp exactly.
+      for (let i = 0; i < 7; i++) await this.send("B0 17 0F");
+      for (let i = 0; i < 15; i++) await this.send("B0 17 01");
+      c.bands[bi].q = Q_MAX;
+      if (bi === 0) { for (let i = 0; i < 134; i++) await this.send("B0 16 4F"); for (let i = 0; i < 16; i++) await this.send("B0 16 41"); c.bands[0].f = F_MIN; }
+      else { for (let i = 0; i < 14; i++) await this.send("B0 16 0F"); for (let i = 0; i < 15; i++) await this.send("B0 16 01"); c.bands[bi].f = F_MAX; }
+      paint(false);
+    }
+    // HPF freq: 10 Hz a count, 10-320 Hz, single counts clamp (filmed 2026-12-08, with HPF on). Homed with HPF on;
+    // the queued hpf.on then puts the switch back to the page's setting.
+    if (!c.hpf.on) { await this.press(0x24); c.hpf.on = true; }
+    for (let i = 0; i < 35; i++) await this.send("B0 14 41");
+    c.hpf.f = HPF_MIN; paint(false);
+  },
+  async takeOver(ch) {
+    this.homing = true; this.running = true; paint(false);
+    try { await this.home(ch); known[ch] = true; this.lost = false; this.err = ""; }
+    catch (e) { this.lost = true; this.err = e.message; console.warn("take over:", e); }
+    this.homing = false; this.running = false;
+    if (!this.lost) {
+      // Targets snap to the grid the 888 is on now (from 20.0k MF/HF land on round hundreds, LF on 20 + tens).
+      target[ch].bands.forEach((b, bi) => { b.f = roundF(b.f, bi, conf[ch].bands[bi].f); });
+      // Dial to the page's values: freq and Q first, gain last (sweeps happen at -15 dB), then the switches.
+      for (let bi = 0; bi < 3; bi++) for (const k of ["f", "q", "g", "active", "shelf"]) this.queue.add(`${ch}:b${bi}.${k}`);
+      for (const k of ["mode", "hpf.on", "hpf.f"]) this.queue.add(`${ch}:${k}`);
+      this.run();
+    }
+    paint(true);
+  },
+  async run() {
+    if (this.running || this.scanning) return;              // a background band step finishes first, then runs us
+    this.running = true; paint(false);
+    try {
+      while (this.queue.size) {
+        const id = this.queue.values().next().value; this.queue.delete(id);
+        await this.apply(id); this.lost = false; this.err = ""; paint(false);
+      }
+    } catch (e) { this.lost = true; this.err = e.message; this.netLost = e instanceof TypeError; this.queue.clear(); console.warn("live link:", e); }
+    this.running = false; paint(false);
+  },
+  async apply(id) {
+    const [chS, key] = id.split(":"), ch = +chS;
+    if (key === "open") {                 // the page's channel was selected: show it on the 888 (and the iCON)
+      if (ch !== cur) return;             // already moved on to another channel
+      await this.openChannel(ch);
+      if (!known[ch]) { this.reading = true; paint(false); try { await this.readInto(ch); } finally { this.reading = false; } }
+      else await this.wake();
+      paint(true); return;
+    }
+    const [t, k] = getRef(target[ch], key), [c] = getRef(conf[ch], key);
+    if (t[k] === c[k]) return;
+    await this.openChannel(ch);
+    if (key === "mode") {
+      // Hold knob 6 toggles EQ off/on (seen: Pre -> Off -> Pre). PRE/POST can only be chosen on the recorder.
+      const wasOn = c.mode !== "off", wantOn = t.mode !== "off";
+      // The 888 doesn't show Pre vs Post (only Off / on, 2026-12-08), so the page just notes the user's choice.
+      if (wasOn && wantOn) { c.mode = t.mode; c.lastOn = t.mode; flash(`Noted ${t.mode.toUpperCase()}: Pre/Post is set on the 888 itself (nothing sent)`); return; }
+      await this.wake(); await this.hold(0x25);
+      if (wantOn) c.mode = c.lastOn || "pre"; else { c.lastOn = c.mode; c.mode = "off"; }
+      t.mode = c.mode; return;
+    }
+    if (key === "hpf.on") { await this.press(0x24); c.on = t.on; return; }
+    if (key === "hpf.f") { await this.turn(5, Math.round((t.f - c.f) / HPF_STEP), c.f, HPF_STEP, HPF_MIN); c.f = t.f; return; }
+    const bi = +key[1];
+    await this.wake(); await this.toBand(bi);
+    if (k === "active") { await this.press(0x25); c.active = t.active; return; }
+    if (k === "shelf") { if (bi !== 1) await this.press(0x27); c.shelf = t.shelf; return; }
+    if (k === "g") { await this.turn(6, t.g - c.g, c.g, 1, -G_RANGE); c.g = t.g; return this.check(id, ch, bi, "g"); }
+    if (k === "q") { await this.turn(8, Math.round((t.q - c.q) * 10), c.q, 0.1, Q_MIN); c.q = t.q; return this.check(id, ch, bi, "q"); }
+    if (k === "f") {
+      const s = F_STEP[bi];
+      const n = t.f >= F_MAX ? Math.ceil((F_MAX - c.f) / s) : t.f <= F_MIN ? -Math.ceil((c.f - F_MIN) / s) : Math.round((t.f - c.f) / s);
+      await this.turn(7, n, c.f, s, F_MIN); c.f = t.f;
+      return this.check(id, ch, bi, "f");
+    }
+  },
+};
+let link = DemoLink;
+
+/* Take over dialog: the user sets the switches to what the 888 shows now, then the page homes the numbers. */
+function openTakeover() {
+  // Nothing is pre-selected: a guessed "band lit" sent a whole take-over to the wrong bands (2026-12-08).
+  const ch = cur, c = conf[ch], U = undefined,
+    ans = { band: U, mode: U, hpfOn: U, active: [U, U, U], shelf: [U, U, U] };
+  $("toCh").textContent = ch + 1;
+  const seg = (opts, get, put) => opts.map(([lab, v]) =>
+    `<button data-v='${JSON.stringify(v)}' class="${get() === v ? "on" : ""}">${lab}</button>`).join("");
+  const rowsDef = [
+    ["Band lit in the 888's bottom row (LF MF HF)", () => ans.band, (v) => (ans.band = v), [["LF", 0], ["MF", 1], ["HF", 2]]],
+    ["EQ", () => ans.mode, (v) => (ans.mode = v), [["OFF", "off"], ["PRE", "pre"], ["POST", "post"]]],
+    ...[0, 1, 2].map((i) => [BAND_NAMES[i], () => ans.active[i], (v) => (ans.active[i] = v), [["ACTIVE", true], ["BYPASS", false]]]),
+    ["LF shape (the 888's Shelf/Peak button shows the lit band only)", () => ans.shelf[0], (v) => (ans.shelf[0] = v), [["PEAK", false], ["SHELF", true]]],
+    ["HF shape", () => ans.shelf[2], (v) => (ans.shelf[2] = v), [["PEAK", false], ["SHELF", true]]],
+    ["HPF", () => ans.hpfOn, (v) => (ans.hpfOn = v), [["ON", true], ["OFF", false]]],
+  ];
+  const tb = $("toTable");
+  tb.innerHTML = rowsDef.map(([lab, get, , opts], r) => `<tr data-r="${r}"><td>${lab}</td><td>${seg(opts, get)}</td></tr>`).join("");
+  const ready = () => rowsDef.every(([, get]) => get() !== U);
+  const upd = () => { $("toGo").disabled = !ready(); $("toGo").style.opacity = ready() ? 1 : 0.35;
+    $("toGo").textContent = ready() ? "Start" : "Answer every row"; };
+  tb.querySelectorAll("tr[data-r]").forEach((tr) => tr.querySelectorAll("button").forEach((b) => (b.onclick = () => {
+    rowsDef[+tr.dataset.r][2](JSON.parse(b.dataset.v));
+    tr.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+    upd();
+  })));
+  upd();
+  $("takeover").classList.add("show");
+  $("toCancel").onclick = () => $("takeover").classList.remove("show");
+  $("toGo").onclick = () => {
+    if (!ready()) return;
+    $("takeover").classList.remove("show");
+    LiveLink.ctlBand = ans.band;
+    c.mode = ans.mode; c.hpf.on = ans.hpfOn;
+    c.bands.forEach((b, i) => { b.active = ans.active[i]; if (i !== 1) b.shelf = ans.shelf[i]; });
+    if (c.mode !== "off") c.lastOn = c.mode;
+    // PRE/POST can't be sent: take the recorder's.
+    if (target[ch].mode !== "off" && c.mode !== "off") target[ch].mode = c.mode;
+    LiveLink.takeOver(ch);
+  };
+}
+
+function flash(msg) { const n = $("note"); n.textContent = msg; n.classList.add("flash"); setTimeout(() => n.classList.remove("flash"), 2500); }
+
+/* key like "mode", "hpf.on", "hpf.f", "b1.g" -> [object, field] */
+function getRef(ch, key) {
+  if (key === "mode") return [ch, "mode"];
+  const [a, b] = key.split(".");
+  if (a === "hpf") return [ch.hpf, b];
+  return [ch.bands[+a.slice(1)], b];
+}
+/* Live, a channel is only edited once the page has read it from the 888 (known), so it never sends a correction
+   based on values that aren't the recorder's (first live try, 2026-12-08). */
+const known = Array(16).fill(false);
+const copying = () => link.kind === "live" && !known[cur];
+function set(key, val) {
+  if (link.kind === "live" && LiveLink.homing) { flash("Taking over: wait until it's finished"); return; }
+  if (copying()) { flash(`Reading Ch ${cur + 1} from the 888 first`); LiveLink.want(cur, "open"); return; }
+  const [o, k] = getRef(target[cur], key);
+  if (o[k] === val) return;
+  o[k] = val;
+  link.want(cur, key);
+  paint(true);
+}
+/* Frequency of band i snapped to what the 888 can reach from its current value. */
+const snapF = (f, i) => roundF(f, i, conf[cur].bands[i].f);
+
+/* ===================================================================================
+   Curve maths: RBJ biquads at 48 kHz (peak, low/high shelf), HPF 12 dB/oct (assumed).
+   =================================================================================== */
+const FS = 48000;
+function biquad(type, f, g, q) {
+  const A = Math.pow(10, g / 40), w0 = 2 * Math.PI * f / FS, cw = Math.cos(w0), sw = Math.sin(w0), al = sw / (2 * q);
+  if (type === "peak") return [[1 + al * A, -2 * cw, 1 - al * A], [1 + al / A, -2 * cw, 1 - al / A]];
+  const sA = 2 * Math.sqrt(A) * al;
+  if (type === "low") return [
+    [A * ((A + 1) - (A - 1) * cw + sA), 2 * A * ((A - 1) - (A + 1) * cw), A * ((A + 1) - (A - 1) * cw - sA)],
+    [(A + 1) + (A - 1) * cw + sA, -2 * ((A - 1) + (A + 1) * cw), (A + 1) + (A - 1) * cw - sA]];
+  return [
+    [A * ((A + 1) + (A - 1) * cw + sA), -2 * A * ((A - 1) + (A + 1) * cw), A * ((A + 1) + (A - 1) * cw - sA)],
+    [(A + 1) - (A - 1) * cw + sA, 2 * ((A - 1) - (A + 1) * cw), (A + 1) - (A - 1) * cw - sA]];
+}
+function magDb([b, a], f) {
+  const w = 2 * Math.PI * f / FS, c1 = Math.cos(w), s1 = Math.sin(w), c2 = Math.cos(2 * w), s2 = Math.sin(2 * w);
+  const nr = b[0] + b[1] * c1 + b[2] * c2, ni = -(b[1] * s1 + b[2] * s2), dr = a[0] + a[1] * c1 + a[2] * c2, di = -(a[1] * s1 + a[2] * s2);
+  return 10 * Math.log10((nr * nr + ni * ni) / (dr * dr + di * di));
+}
+function bandFilter(b, i) {
+  const type = b.shelf && i !== 1 ? (i === 0 ? "low" : "high") : "peak";
+  return biquad(type, b.f, b.g, type === "peak" ? b.q : Math.min(b.q, 2));
+}
+function hpfDb(h, f) { if (!h.on) return 0; const r = f / h.f; return 20 * Math.log10((r * r) / Math.sqrt(1 + r ** 4)); }
+
+/* ===================================================================================
+   Drawing
+   =================================================================================== */
+const cv = document.getElementById("curve"), box = document.getElementById("curveBox");
+let geo = null;
+function drawCurve() {
+  const r = box.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  cv.width = Math.max(10, r.width * dpr); cv.height = Math.max(10, r.height * dpr);
+  const x = cv.getContext("2d"), W = cv.width, H = cv.height, pad = 22 * dpr, rng = 18;
+  const fx = (f) => pad + fToPos(f) * (W - 2 * pad);
+  const gy = (db) => H / 2 - (db / rng) * (H / 2 - pad);
+  geo = { fx, gy, W, H, pad, dpr, rng,
+    xf: (px) => posToF(clamp((px * dpr - pad) / (W - 2 * pad), 0, 1)),
+    yg: (py) => -((py * dpr - H / 2) / (H / 2 - pad)) * rng };
+  x.fillStyle = "#0b0b0b"; x.fillRect(0, 0, W, H);
+
+  // grid
+  x.lineWidth = dpr; x.font = `${11 * dpr}px Arial`; x.fillStyle = "#555";
+  for (const f of [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]) {
+    x.strokeStyle = "#1e1e1e"; x.beginPath(); x.moveTo(fx(f), 0); x.lineTo(fx(f), H); x.stroke();
+    x.fillText(fmtF(f), fx(f) + 3 * dpr, H - 5 * dpr);
+  }
+  for (const db of [-15, -10, -5, 0, 5, 10, 15]) {
+    x.strokeStyle = db ? "#1e1e1e" : "#444"; x.beginPath(); x.moveTo(0, gy(db)); x.lineTo(W, gy(db)); x.stroke();
+    if (db) x.fillText((db > 0 ? "+" : "") + db, 4 * dpr, gy(db) - 3 * dpr);
+  }
+
+  const T = target[cur], C = conf[cur], eqOn = T.mode !== "off";
+  const filt = T.bands.map((b, i) => (b.active ? bandFilter(b, i) : null));
+  const total = (f) => (eqOn ? filt.reduce((s, q) => s + (q ? magDb(q, f) : 0), 0) : 0) + hpfDb(T.hpf, f);
+
+  // individual bands (faint fills)
+  if (eqOn) T.bands.forEach((b, i) => {
+    if (!b.active) return;
+    x.beginPath(); x.moveTo(0, gy(0));
+    for (let px = 0; px <= W; px += 2 * dpr) x.lineTo(px, gy(clamp(magDb(filt[i], posToF((px - pad) / (W - 2 * pad))), -rng, rng)));
+    x.lineTo(W, gy(0)); x.closePath();
+    x.fillStyle = BAND_COL[i] + (i === band ? "33" : "1a"); x.fill();
+  });
+
+  // total curve
+  x.beginPath();
+  for (let px = 0; px <= W; px += dpr) {
+    const y = gy(clamp(total(posToF((px - pad) / (W - 2 * pad))), -rng - 2, rng + 2));
+    px ? x.lineTo(px, y) : x.moveTo(px, y);
+  }
+  x.lineWidth = 3 * dpr; x.strokeStyle = eqOn || T.hpf.on ? "#e8e8e8" : "#666"; x.stroke();
+
+  // HPF handle (blue, as on the 888's own EQ screen)
+  const hx = fx(T.hpf.f), hy = gy(clamp(total(T.hpf.f), -rng, rng));
+  geo.hpfY = hy;
+  x.globalAlpha = T.hpf.on ? 1 : 0.35;
+  x.strokeStyle = "#3fa9ff"; x.lineWidth = 3 * dpr; x.beginPath(); x.arc(hx, hy, 10 * dpr, 0, 7); x.stroke();
+  x.fillStyle = "#3fa9ff"; x.font = `bold ${11 * dpr}px Arial`; x.fillText("HPF", hx - 11 * dpr, hy - 15 * dpr);
+  x.globalAlpha = 1;
+
+  // band handles: confirmed position as a ring, target as a filled dot (they meet when in step)
+  T.bands.forEach((b, i) => {
+    const c = C.bands[i], sel = i === band, rad = (sel ? 15 : 12) * dpr;
+    x.globalAlpha = eqOn && b.active ? 1 : 0.35;
+    if (c.f !== b.f || c.g !== b.g) {
+      x.setLineDash([4 * dpr, 4 * dpr]); x.strokeStyle = BAND_COL[i]; x.lineWidth = 2 * dpr;
+      x.beginPath(); x.arc(fx(c.f), gy(c.g), rad, 0, 7); x.stroke(); x.setLineDash([]);
+    }
+    x.fillStyle = BAND_COL[i]; x.beginPath(); x.arc(fx(b.f), gy(b.g), rad, 0, 7); x.fill();
+    if (sel) { x.strokeStyle = "#ffffff"; x.lineWidth = 3 * dpr; x.beginPath(); x.arc(fx(b.f), gy(b.g), rad + 4 * dpr, 0, 7); x.stroke(); }
+    x.fillStyle = "#000"; x.font = `bold ${11 * dpr}px Arial`; x.textAlign = "center"; x.textBaseline = "middle";
+    x.fillText(BAND_NAMES[i], fx(b.f), gy(b.g) + dpr); x.textAlign = "start"; x.textBaseline = "alphabetic";
+    x.globalAlpha = 1;
+  });
+
+  // readout of the selected band near the top
+  const b = T.bands[band];
+  x.fillStyle = BAND_COL[band]; x.font = `bold ${14 * dpr}px Arial`;
+  x.fillText(`${BAND_NAMES[band]}  ${fmtF(b.f)} Hz  ${fmtG(b.g)} dB  Q ${fmtQ(b.q)}${b.shelf && band !== 1 ? "  shelf" : ""}${b.active ? "" : "  (bypassed)"}`,
+    pad + 4 * dpr, pad);
+}
+
+/* ===================================================================================
+   Panel + strip
+   =================================================================================== */
+const $ = (id) => document.getElementById(id);
+const chans = $("chans");
+function buildStrip() {
+  chans.innerHTML = "";
+  document.documentElement.style.setProperty("--nch", NCH);
+  for (let i = 0; i < NCH; i++) {
+    const b = document.createElement("button");
+    b.className = "ch"; b.innerHTML = `<b>${i + 1}</b><i></i><u></u>`;
+    b.onclick = () => { cur = i; paint(true); if (link.kind === "live") LiveLink.want(i, "open"); };
+    chans.appendChild(b);
+  }
+  if (cur >= NCH) cur = 0;
+}
+buildStrip();
+$("model").value = model;
+$("model").onchange = (e) => {
+  model = e.target.value; NCH = MODELS[model].eqCh; localStorage.setItem("eq8.model", model);
+  buildStrip(); paint(true);
+};
+const rows = {};
+document.querySelectorAll(".row").forEach((r) => (rows[r.dataset.p] = r));
+
+/* Where this channel's EQ is heard, from the 8-Series guides:
+   - Pre-fade EQ reaches bus sends; post-fade EQ doesn't ("EQ will apply to bus sends only when applied Pre-fade").
+   - ISO gets the EQ when it's tapped after it: post-fade ISO always; pre-fade ISO with pre-fade EQ.
+     (The 888 guide's 32-bit float notes say EQ normally reaches ISO tracks and only float mode, which
+     allows only pre-fade ISO, stops it, so the pre-fade ISO tap comes after the pre-fade EQ.)
+   - 32-bit float: ISO tracks never get EQ (888 guide). */
+function eqWhere(T) {
+  if (T.mode === "off") return "EQ is off on this channel. Band settings are kept.";
+  const pre = T.mode === "pre";
+  const isoGets = !rec.float32 && (T.iso === "post" || pre);
+  const yes = (t) => `<b>${t}</b>`, no = (t) => `<s>${t}</s>`;
+  const parts = [yes("Mix L/R"), pre ? yes("Bus sends") : no("Bus sends"),
+                 isoGets ? yes(`ISO`) : no("ISO")];
+  let note = `ISO tap: ${T.iso === "pre" ? "pre" : "post"}-fade.`;
+  if (rec.float32) note += " 32-bit float: ISOs never get EQ.";
+  if (!pre) note += " Use PRE to put the EQ on bus sends.";
+  return `${T.mode.toUpperCase()}-fade EQ reaches: ${parts.join(" · ")}<br><em>${note}</em>`;
+}
+
+function paint(redrawPanel) {
+  const T = target[cur], C = conf[cur], b = T.bands[band], c = C.bands[band];
+  [...chans.children].forEach((el, i) => {
+    el.classList.toggle("cur", i === cur);
+    el.classList.toggle("eq", target[i].mode !== "off");
+    el.querySelector("i").innerHTML = target[i].name || "&nbsp;";
+  });
+  $("chName").innerHTML = `<span>CH ${cur + 1}</span>${T.name || ""}` + (TRIM[cur] ? `<em>Trim ${TRIM[cur]}</em>` : "");
+  document.querySelectorAll("#eqMode button").forEach((x) => {
+    x.classList.toggle("on", x.dataset.m === (T.mode === "off" ? "off" : "on"));
+    x.classList.toggle("warn", x.dataset.m === "off" && T.mode === "off");
+  });
+  const pp = T.mode === "off" ? T.lastOn || "pre" : T.mode;
+  document.querySelectorAll("#prePost button").forEach((x) => {
+    x.classList.toggle("on", x.dataset.p === pp);
+  });
+  document.querySelectorAll("#bands button").forEach((x, i) => {
+    x.classList.toggle("cur", i === band); x.classList.toggle("byp", !T.bands[i].active);
+  });
+  $("bActive").classList.toggle("on", b.active); $("bActive").textContent = b.active ? "ACTIVE" : "BYPASS";
+  // Peak | Shelf, the lit one is the band's shape (as on the 888). MF has no shelf.
+  const shelf = band !== 1 && b.shelf;
+  $("bShape").classList.toggle("fixed", band === 1);
+  $("bShape").querySelectorAll("button").forEach((x) => x.classList.toggle("on", (+x.dataset.s === 1) === shelf));
+  $("hpfOn").classList.toggle("on", T.hpf.on);
+  box.classList.toggle("off", T.mode === "off");
+  document.body.classList.toggle("float32", rec.float32);
+  $("eqWhere").innerHTML = eqWhere(T);
+
+  const vals = { f: [b.f, c.f, fmtF, fToPos(b.f) * 1000], g: [b.g, c.g, fmtG, b.g],
+                 q: [b.q, c.q, fmtQ, qToPos(b.q) * 1000], hpf: [T.hpf.f, C.hpf.f, String, T.hpf.f] };
+  for (const [p, [t, cf, fmt, slider]] of Object.entries(vals)) {
+    const r = rows[p], v = r.querySelector(".val");
+    v.textContent = fmt(t); v.classList.toggle("pend", t !== cf);
+    if (redrawPanel && document.activeElement !== r.querySelector("input")) r.querySelector("input").value = slider;
+  }
+  rows.hpf.classList.toggle("disabled", !T.hpf.on);
+
+  const busy = link.busy() && !(link === LiveLink && LiveLink.scanning && !LiveLink.queue.size);
+  const rn = MODELS[model].name.replace(" +4", "");
+  const lost = link.kind === "live" && link.lost;
+  const cp = copying();
+  $("badge").className = link.kind === "demo" ? "demo" : lost ? "lost" : "live";
+  $("badge").textContent = link.kind === "demo" ? "DEMO" : lost ? "NO LINK" : "LIVE";
+  $("sync").textContent = lost ? (link.err && !/fetch/i.test(link.err) ? `stopped: ${link.err}` : `can't reach ${link.host}`)
+    : cp ? `Ch ${cur + 1} not read yet: tap it or press Re-read`
+    : busy ? `sending to ${rn}…` : link.kind === "live" ? `in step with ${rn} (read back)` : `demo: nothing is sent`;
+  $("sync").classList.toggle("busy", busy);
+  $("liveBtn").textContent = link.kind === "live" ? "Go demo" : "Go live";
+  [...chans.children].forEach((el, i) => el.classList.toggle("unset", link.kind === "live" && !known[i]));
+  $("takeBtn").style.display = link.kind === "live" && LiveLink.readFailed ? "" : "none";   // fallback only
+  $("readBtn").style.display = link.kind === "live" ? "" : "none";
+  if (link.kind === "live" && LiveLink.reading) $("sync").textContent = `reading Ch ${cur + 1} from the 888…`;
+  if (link.kind === "live" && LiveLink.homing) $("sync").textContent = `taking over Ch ${LiveLink.openCh + 1}: homing each value (sweeps)…`;
+  drawCurve();
+}
+
+// Panel controls
+// OFF / ON is sent (knob 6 hold) and read back; ON returns to whatever Pre/Post the 888 is set to.
+document.querySelectorAll("#eqMode button").forEach((x) => (x.onclick = () => {
+  const T = target[cur];
+  set("mode", x.dataset.m === "off" ? "off" : T.mode !== "off" ? T.mode : T.lastOn || "pre");
+}));
+// Pre/Post: only a note of what the 888 is set to (for "EQ reaches"); nothing is sent.
+document.querySelectorAll("#prePost button").forEach((x) => (x.onclick = () => {
+  const p = x.dataset.p, T = target[cur], C = conf[cur];
+  T.lastOn = C.lastOn = p;
+  if (T.mode !== "off") { T.mode = p; if (C.mode !== "off") C.mode = p; }
+  paint(true);
+}));
+document.querySelectorAll("#bands button").forEach((x, i) => (x.onclick = () => { band = i; paint(true); }));
+$("bActive").onclick = () => set(`b${band}.active`, !target[cur].bands[band].active);
+$("bShape").querySelectorAll("button").forEach((x) => (x.onclick = () => { if (band !== 1) set(`b${band}.shelf`, x.dataset.s === "1"); }));
+$("hpfOn").onclick = () => set("hpf.on", !target[cur].hpf.on);
+$("flatBtn").onclick = () => set(`b${band}.g`, 0);
+setInterval(async () => { await LiveLink.follow(); await LiveLink.scanTick(); }, 250);
+$("readBtn").onclick = () => { if (link.kind === "live" && !LiveLink.busy()) LiveLink.readChannel(cur); };
+$("roomBtn").onclick = async () => {
+  try { await fetch(LiveLink.host + "/away?s=600", { method: "POST" }); } catch (e) { return flash("Couldn't reach the Zero"); }
+  $("roomBtn").style.display = "none";
+  const box = LiveLink.box || "Zero";
+  flash(`${box} off the 888: power-cycle the iCON now (just falling back to 1-8 isn't enough), then tap ${box} back`);
+};
+$("backBtn").onclick = async () => {
+  try { await fetch(LiveLink.host + "/back", { method: "POST" }); } catch (e) { return flash("Couldn't reach the Zero"); }
+  $("backBtn").style.display = "none"; flash("Zero coming back on the 888");
+};
+$("takeBtn").onclick = () => { if (link.kind === "live" && !LiveLink.busy()) openTakeover(); };
+$("liveBtn").onclick = () => {
+  if (link.kind === "live") { link = DemoLink; paint(true); return; }
+  // Served by the box itself (ESP32, or a Pi on port 8888): no address to ask for.
+  const self = location.port === "8888" || window.EQ8_SELF;
+  const h = self ? LiveLink.host : prompt("Going live. The page reads which channel screen the 888 has open and won't send if it can't tell." +
+    "\n\nAddress of the box (ESP32, Pi Zero, or a Pi pass-through):", LiveLink.host);
+  if (!h) return;
+  LiveLink.host = h.replace(/\/+$/, ""); localStorage.setItem("eq8.host", LiveLink.host);
+  LiveLink.lost = false; LiveLink.err = ""; LiveLink.openCh = -1; LiveLink.bank = 0; LiveLink.ctlBand = null; LiveLink.awake = false;
+  link = LiveLink; known.fill(false); LiveLink.readFailed = false;
+  // Every channel is read from the 888 when it's selected (no saved records needed: the 888 is the record).
+  target.forEach((t, i) => { conf[i] = JSON.parse(JSON.stringify(t)); });
+  flash("Live: reading the selected channel from the 888");
+  LiveLink.want(cur, "open");
+  paint(true);
+};
+
+const keyOf = (p) => (p === "hpf" ? "hpf.f" : `b${band}.${p}`);
+for (const [p, r] of Object.entries(rows)) {
+  const inp = r.querySelector("input");
+  inp.oninput = () => {
+    const v = +inp.value;
+    set(keyOf(p), p === "f" ? snapF(posToF(v / 1000), band) : p === "q" ? roundQ(posToQ(v / 1000)) : v);
+  };
+  inp.onchange = () => paint(true);
+  r.querySelectorAll("button").forEach((bt) => (bt.onclick = () => {
+    const [o, k] = getRef(target[cur], keyOf(p));
+    set(keyOf(p), stepVal(p, o[k], +bt.dataset.d, band)); paint(true);
+  }));
+  // Double-tap the value to reset (gain 0, Q 0.7, HPF 80).
+  let last = 0;
+  r.querySelector(".val").onclick = () => {
+    const now = Date.now();
+    if (now - last < 350) set(keyOf(p), { g: 0, q: 0.7, hpf: 80, f: snapF([120, 1000, 8000][band], band) }[p]), paint(true);
+    last = now;
+  };
+}
+
+/* ===================================================================================
+   Touch on the curve: drag a dot (freq + gain), drag HPF (freq only), pinch = Q,
+   double-tap a dot = 0 dB. Tap empty space = select nearest band.
+   =================================================================================== */
+const pointers = new Map();
+let drag = null, pinch = null, lastTap = { t: 0, band: -1 };
+function hitTest(px, py) {
+  const T = target[cur], d = geo.dpr, X = px * d, Y = py * d;
+  let best = null, bd = 1e9;
+  T.bands.forEach((b, i) => { const dd = Math.hypot(geo.fx(b.f) - X, geo.gy(b.g) - Y); if (dd < bd) { bd = dd; best = i; } });
+  const hpd = Math.hypot(geo.fx(T.hpf.f) - X, geo.hpfY - Y) * 0.9;
+  if (hpd < bd && hpd < 40 * d && T.hpf.on) return { kind: "hpf", dist: hpd };
+  return { kind: "band", band: best, dist: bd };
+}
+function local(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+
+cv.addEventListener("pointerdown", (e) => {
+  cv.setPointerCapture(e.pointerId);
+  const [px, py] = local(e);
+  pointers.set(e.pointerId, [px, py]);
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    pinch = { d0: Math.hypot(a[0] - b[0], a[1] - b[1]), q0: target[cur].bands[band].q }; drag = null; return;
+  }
+  const h = hitTest(px, py);
+  if (h.kind === "hpf") { drag = { kind: "hpf" }; return; }
+  band = h.band;
+  const now = Date.now();
+  if (h.dist < 40 * geo.dpr && lastTap.band === band && now - lastTap.t < 350) set(`b${band}.g`, 0);
+  lastTap = { t: now, band };
+  drag = h.dist < 60 * geo.dpr ? { kind: "band" } : null;
+  paint(true);
+});
+cv.addEventListener("pointermove", (e) => {
+  if (!pointers.has(e.pointerId)) return;
+  const [px, py] = local(e);
+  pointers.set(e.pointerId, [px, py]);
+  if (pinch && pointers.size === 2) {
+    const [a, b] = [...pointers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    // fingers apart = wider = lower Q
+    set(`b${band}.q`, roundQ(pinch.q0 * Math.pow(pinch.d0 / Math.max(10, d), 1.5))); paint(true); return;
+  }
+  if (!drag) return;
+  if (drag.kind === "hpf") { set("hpf.f", clamp(Math.round(geo.xf(px) / HPF_STEP) * HPF_STEP, HPF_MIN, HPF_MAX)); paint(true); return; }
+  // Dragging only moves values; bypass and EQ on/off change only from their buttons (an automatic "switch on"
+  // toggled bypass on the 888 when the page's idea of the band was wrong, 2026-12-08).
+  set(`b${band}.f`, snapF(geo.xf(px), band));
+  set(`b${band}.g`, clamp(Math.round(geo.yg(py)), -G_RANGE, G_RANGE));
+  paint(true);
+});
+const up = (e) => { pointers.delete(e.pointerId); if (pointers.size < 2) pinch = null; if (!pointers.size) drag = null; };
+cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+
+window.addEventListener("resize", () => requestAnimationFrame(() => paint(false)));
+paint(true);
+</script>
+</body>
+</html>

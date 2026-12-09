@@ -1,0 +1,16 @@
+[Unit]
+Description=8-Series EQ: log MIDI from the recorder, answer HUI ping + MCU handshake, HTTP API on 8888
+After=icon-gadget.service network.target
+Wants=icon-gadget.service
+RequiresMountsFor=/boot/firmware
+
+[Service]
+# Program and logs live on the FAT boot partition: it stays writable when the root filesystem is read-only
+# (overlay), and the Mac can read the logs straight off the card.
+Environment=EQ8_LOGDIR=/boot/firmware/eq8/logs
+ExecStart=/usr/bin/python3 /boot/firmware/eq8/eqlogger.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

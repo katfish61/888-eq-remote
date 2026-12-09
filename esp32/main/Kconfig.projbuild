@@ -1,0 +1,34 @@
+menu "888 EQ box"
+
+config EQ8_AP_SSID
+    string "Wi-Fi hotspot name"
+    default "888 EQ"
+
+config EQ8_AP_PASSWORD
+    string "Wi-Fi hotspot password (8+ characters, empty = open network)"
+    default "888eqremote"
+
+config EQ8_AP_CHANNEL
+    int "Wi-Fi channel (1-13)"
+    range 1 13
+    default 6
+
+config EQ8_AP_IP
+    string "Hotspot address"
+    default "10.42.0.1"
+
+config EQ8_STA_SSID
+    string "Also join this Wi-Fi (for testing at home; empty = hotspot only)"
+    default ""
+
+config EQ8_STA_PASSWORD
+    string "Password for that Wi-Fi"
+    default ""
+
+config EQ8_USB_SERIAL
+    string "USB serial number (must differ from the real iCON's and from the Zero's)"
+    default "EQ8-ESP-01"
+    help
+        With the real iCON's serial the 888 joined the two into one 16-channel surface (iCON stuck on 9-16).
+
+endmenu

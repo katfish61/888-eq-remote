@@ -1,0 +1,14 @@
+[Unit]
+Description=8-Series EQ capture: bridge recorder <-> real iCON (Pi 4) and log both ways, HTTP on 8888
+After=icon-gadget.service network.target
+Wants=icon-gadget.service
+RequiresMountsFor=/boot/firmware
+
+[Service]
+Environment=EQ8_LOGDIR=/boot/firmware/eq8/logs
+ExecStart=/usr/bin/python3 /boot/firmware/eq8/passthru.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

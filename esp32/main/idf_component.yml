@@ -1,0 +1,4 @@
+dependencies:
+  idf: ">=5.1,<6.0"
+  # TinyUSB device stack (USB MIDI, to look like an iCON Platform M+ to the recorder).
+  espressif/esp_tinyusb: "^1.7.0"
