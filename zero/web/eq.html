@@ -116,11 +116,19 @@ body.float32 #floatWarn { display: block; }
 
 /* Phone portrait: one column */
 @media (orientation: portrait) {
-  #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 38vh minmax(0, 1fr) auto;
+  #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(30vh, 1fr) auto auto;
     grid-template-areas: "top" "chans" "curve" "panel" "foot"; }
   #chans { grid-template-columns: repeat(min(var(--nch, 16), 8), minmax(0, 1fr)); }
   #panel, .grp, .seg { min-width: 0; }
-  .row { grid-template-columns: 14vw 1fr 5vh 20vw 5vh; }
+  /* Tablet portrait: EQ and high-pass on the left, the band controls on the right, so it all fits without scrolling. */
+  #panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr;
+    grid-template-areas: "eq band" "hpf band"; gap: 1vh 1.2vw; align-content: start; }
+  #panel > .grp:nth-child(1) { grid-area: eq; }
+  #panel > .grp:nth-child(2) { grid-area: band; }
+  #panel > .grp:nth-child(3) { grid-area: hpf; align-self: start; }
+  .grp { padding: 1vh 1.4vw; }
+  .seg { gap: 1vw; }
+  .row { grid-template-columns: 9vw 1fr 4.6vh 11vw 4.6vh; gap: 1vw; }
   .ch b { font-size: 1.8vh; } .ch i { font-size: 1.1vh; }
   #title small, #hint, #note { display: none; }
   #chName { font-size: 2.4vh; white-space: nowrap; }
