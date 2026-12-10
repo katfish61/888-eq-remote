@@ -4,6 +4,8 @@ A touch-screen EQ for the **Sound Devices 888**, in a browser on a phone or tabl
 low-cut and the three EQ bands on a curve, or tap in values. Changes go to the 888 in under a second, and changes
 made on the 888 or on an iCON show up on the page.
 
+![The EQ page on an iPad: channel 3, a low-mid dip, a presence lift and a high shelf, with the low-cut at 100 Hz](docs/eq-lav.png)
+
 It works through a small box on the 888's USB port that the 888 takes for a second **iCON Platform M+** controller:
 
 - **ESP32-S3 board** ([`esp32/`](esp32/)): about £10, powered by the 888, makes its own Wi-Fi hotspot. Flash one
@@ -22,6 +24,10 @@ The page itself is [`zero/web/eq.html`](zero/web/eq.html); both boxes serve it.
 - **Follows the iCON:** a channel chosen on the iCON opens on the page, and EQ changes made on the iCON or the 888
   appear there.
 - Shows the channel's name and trim.
+
+![A narrow mid-band notch at 2 kHz on channel 5](docs/eq-notch.png)
+
+<sub>Screenshots from the page's demo mode, which runs without a box: open `zero/web/eq.html` in a browser.</sub>
 
 ## What it can't do
 - **Pre / Post EQ:** the 888 doesn't show or accept Pre vs Post from a controller. Set it on the 888 (the page
