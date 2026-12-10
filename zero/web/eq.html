@@ -201,6 +201,7 @@ body.float32 #floatWarn { display: block; }
     <span id="sync"></span>
     <span class="sp"></span>
     <span id="note"></span>
+    <button id="specBtn" title="Spectrum of the 888's output behind the curve (ESP32 with a PCM1808 audio board; simulated in demo)">Spectrum</button>
     <button id="flatBtn">Flat band</button>
     <button id="readBtn" class="on" title="Read this channel's EQ from the 888 again (band presses only, no sweeps)">Re-read</button>
     <button id="roomBtn" class="on" style="display:none" title="The 888 put the iCON on 9-16 behind the Zero. The Zero leaves the 888 until you tap Zero back: power-cycle the iCON meanwhile">iCON on 9-16: fix</button>
@@ -880,6 +881,84 @@ function hpfDb(h, f) { if (!h.on) return 0; const r = f / h.f; return 20 * Math.
    Drawing
    =================================================================================== */
 const cv = document.getElementById("curve"), box = document.getElementById("curveBox");
+/* ===================================================================================
+   Spectrum behind the curve. Live: the ESP32's GET /spectrum (an 888 output through a PCM1808 board; the 888 output
+   is after the EQ, so EQ changes show in it). Demo: a simulated voice with some low rumble, run through the page's EQ.
+   =================================================================================== */
+const SPEC = { on: localStorage.getItem("eq8.spec") !== "0", db: null, f0: 20, f1: 20000, why: "", next: 0, busy: false };
+const SPEC_LO = -100, SPEC_HI = 0;          // dBFS shown from the bottom to the top of the graph
+function eqDb(T, f) {
+  let s = hpfDb(T.hpf, f);
+  if (T.mode !== "off") T.bands.forEach((b, i) => { if (b.active) s += magDb(bandFilter(b, i), f); });
+  return s;
+}
+function drawSpectrum(x, fx, W, H, pad, dpr) {
+  const d = SPEC.on && SPEC.db;
+  const sy = (v) => H - pad - ((clamp(v, SPEC_LO, SPEC_HI) - SPEC_LO) / (SPEC_HI - SPEC_LO)) * (H - 2 * pad);
+  if (SPEC.on && (link.kind === "demo" || SPEC.why)) {
+    x.fillStyle = "#4a4a4a"; x.font = `${11 * dpr}px Arial`; x.textAlign = "right";
+    x.fillText(link.kind === "demo" ? "spectrum: simulated" : "spectrum: " + SPEC.why, W - 6 * dpr, H - 20 * dpr);
+    x.textAlign = "start";
+  }
+  if (!d) return;
+  const n = d.length, fq = (i) => SPEC.f0 * Math.pow(SPEC.f1 / SPEC.f0, (i + 0.5) / n);
+  const grad = x.createLinearGradient(pad, 0, W - pad, 0);
+  grad.addColorStop(0, "#7b4dff"); grad.addColorStop(0.45, "#3d7bff"); grad.addColorStop(1, "#22d3b8");
+  x.beginPath(); x.moveTo(fx(fq(0)), H - pad);
+  let px = fx(fq(0)), py = sy(d[0]);
+  x.lineTo(px, py);
+  for (let i = 1; i < n; i++) {                    // smooth through the band midpoints
+    const nx = fx(fq(i)), ny = sy(d[i]);
+    x.quadraticCurveTo(px, py, (px + nx) / 2, (py + ny) / 2); px = nx; py = ny;
+  }
+  x.lineTo(px, py); x.lineTo(fx(SPEC.f1), py); px = fx(SPEC.f1);
+  x.save(); x.globalAlpha = 0.75; x.strokeStyle = grad; x.lineWidth = 1.5 * dpr; x.stroke(); x.restore();
+  x.lineTo(px, H - pad); x.closePath();
+  x.save(); x.globalAlpha = 0.2; x.fillStyle = grad; x.fill(); x.restore();
+}
+/* Demo: a voice (fundamental and formants that move about, syllables coming and going), low rumble and a noise
+   floor, then the channel's EQ and high-pass, with the same quick rise and slower fall as the ESP32. */
+const demoVoice = { t: 0, syl: 0, f1: 500, f2: 1500 };
+function demoSpectrum() {
+  const n = 120, out = SPEC.db && SPEC.db.length === n ? SPEC.db : new Array(n).fill(-120), v = demoVoice;
+  v.t += 0.083;
+  if (Math.random() < 0.12) { v.syl = Math.random() < 0.2 ? 0 : 0.6 + Math.random() * 0.4; v.f1 = 400 + Math.random() * 400; v.f2 = 1100 + Math.random() * 1200; }
+  const bump = (f, c, w) => Math.exp(-0.5 * (Math.log2(f / c) / w) ** 2);
+  const T = target[cur];
+  for (let i = 0; i < n; i++) {
+    const f = 20 * Math.pow(1000, (i + 0.5) / n);
+    let voice = -38 + 8 * bump(f, 170, 0.35) + 9 * bump(f, v.f1, 0.45) + 6 * bump(f, v.f2, 0.4) + 4 * bump(f, 2900, 0.35)
+      - (f > 300 ? 5.5 * Math.log2(f / 300) : 0) - (f < 110 ? 22 * Math.log2(110 / f) : 0);
+    voice += 20 * Math.log10(Math.max(v.syl, 0.02));
+    const rumble = -52 + 10 * bump(f, 45, 0.6) - (f > 80 ? 14 * Math.log2(f / 80) : 0);
+    const floor = -84 - 2 * Math.log2(f / 1000);
+    let db = 10 * Math.log10(10 ** (voice / 10) + 10 ** (rumble / 10) + 10 ** (floor / 10));
+    db += eqDb(T, f) + (Math.random() - 0.5) * 5;
+    out[i] = db > out[i] ? db : Math.max(db, out[i] - 3);
+  }
+  SPEC.db = out; SPEC.f0 = 20; SPEC.f1 = 20000; SPEC.why = "";
+}
+async function liveSpectrum() {
+  if (SPEC.busy || Date.now() < SPEC.next) return;
+  SPEC.busy = true;
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 1500);
+  try {
+    const r = await fetch(LiveLink.host + "/spectrum", { signal: ac.signal, cache: "no-store" });
+    if (!r.ok) { SPEC.db = null; SPEC.why = "not on this box (ESP32 only)"; SPEC.next = Date.now() + 30000; return; }
+    const j = await r.json();
+    if (!j.ok) { SPEC.db = null; SPEC.why = j.why || "no audio"; SPEC.next = Date.now() + 2000; return; }
+    const d = new Array(j.n);
+    for (let i = 0; i < j.n; i++) d[i] = parseInt(j.db.substr(2 * i, 2), 16) - 120;
+    SPEC.db = d; SPEC.f0 = j.f0; SPEC.f1 = j.f1; SPEC.why = "";
+  } catch (e) { SPEC.db = null; SPEC.why = ""; SPEC.next = Date.now() + 1000; }
+  finally { clearTimeout(to); SPEC.busy = false; }
+}
+setInterval(async () => {
+  if (!SPEC.on || document.hidden) return;
+  if (link.kind === "demo") demoSpectrum(); else await liveSpectrum();
+  if (!drag && !pinch) drawCurve();
+}, 83);
+
 let geo = null;
 function drawCurve() {
   const r = box.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -902,6 +981,8 @@ function drawCurve() {
     x.strokeStyle = db ? "#1e1e1e" : "#444"; x.beginPath(); x.moveTo(0, gy(db)); x.lineTo(W, gy(db)); x.stroke();
     if (db) x.fillText((db > 0 ? "+" : "") + db, 4 * dpr, gy(db) - 3 * dpr);
   }
+
+  drawSpectrum(x, fx, W, H, pad, dpr);
 
   const T = target[cur], C = conf[cur], eqOn = T.mode !== "off";
   const filt = T.bands.map((b, i) => (b.active ? bandFilter(b, i) : null));
@@ -1047,6 +1128,7 @@ function paint(redrawPanel) {
     : busy ? `sending to ${rn}…` : link.kind === "live" ? `in step with ${rn} (read back)` : `demo: nothing is sent`;
   $("sync").classList.toggle("busy", busy);
   $("liveBtn").textContent = link.kind === "live" ? "Go demo" : "Go live";
+  $("specBtn").classList.toggle("on", SPEC.on);
   [...chans.children].forEach((el, i) => el.classList.toggle("unset", link.kind === "live" && !known[i]));
   $("takeBtn").style.display = link.kind === "live" && LiveLink.readFailed ? "" : "none";   // fallback only
   $("readBtn").style.display = link.kind === "live" ? "" : "none";
@@ -1073,6 +1155,11 @@ $("bActive").onclick = () => set(`b${band}.active`, !target[cur].bands[band].act
 $("bShape").querySelectorAll("button").forEach((x) => (x.onclick = () => { if (band !== 1) set(`b${band}.shelf`, x.dataset.s === "1"); }));
 $("hpfOn").onclick = () => set("hpf.on", !target[cur].hpf.on);
 $("flatBtn").onclick = () => set(`b${band}.g`, 0);
+$("specBtn").onclick = () => {
+  SPEC.on = !SPEC.on; SPEC.db = null; SPEC.why = ""; SPEC.next = 0;
+  try { localStorage.setItem("eq8.spec", SPEC.on ? "1" : "0"); } catch (e) {}
+  paint(false);
+};
 setInterval(async () => { await LiveLink.follow(); await LiveLink.scanTick(); }, 250);
 $("readBtn").onclick = () => { if (link.kind === "live" && !LiveLink.busy()) LiveLink.readChannel(cur); };
 $("roomBtn").onclick = async () => {

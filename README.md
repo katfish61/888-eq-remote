@@ -24,6 +24,8 @@ The page itself is [`zero/web/eq.html`](zero/web/eq.html); both boxes serve it.
 - **Follows the iCON:** a channel chosen on the iCON opens on the page, and EQ changes made on the iCON or the 888
   appear there.
 - Shows the channel's name and trim.
+- **Spectrum analyser** (ESP32, optional): with a £3 PCM1808 audio board on an 888 output, the channel's sound is drawn
+  behind the EQ curve. See [`esp32/README.md`](esp32/README.md#spectrum-analyser-optional).
 
 ![A narrow mid-band notch at 2 kHz on channel 5](docs/eq-notch.png)
 

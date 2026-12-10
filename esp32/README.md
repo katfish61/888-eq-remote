@@ -50,6 +50,27 @@ If Connect doesn't find the board, hold its **BOOT** button while plugging it in
 A hotspot without internet: some phones and tablets offer to leave it, or send traffic over mobile data instead.
 Choose to stay connected (Android: "Keep Wi-Fi connection"; iPhone/iPad: join it and don't tap "Use Other Network").
 
+## Spectrum analyser (optional)
+With a **PCM1808** ADC board (about £3) the page draws the 888's sound behind the EQ curve, about 10 times a second.
+Without it everything else works the same, and the page shows "spectrum: no audio board".
+
+| PCM1808 | ESP32-S3 |
+|---|---|
+| SCK (SCKI) | GPIO 4 |
+| BCK | GPIO 5 |
+| LRC (LRCK) | GPIO 6 |
+| OUT (DOUT) | GPIO 7 |
+| FMT, MD0, MD1 | GND (I2S format, slave mode) |
+| 3.3V, 5V, GND | 3V3, 5V, GND |
+
+- **Audio in:** an 888 output to the board's L and R inputs, for example the headphone output with a 3.5 mm cable.
+  The board clips at about 1 V RMS, so start with the headphone level low.
+- **What you see** is whatever that output carries, after the EQ, so EQ changes show straight away. Solo (PFL) a
+  channel on the 888 to see it on its own, or send a bus to a spare output.
+- The pins can be changed in menuconfig ("888 EQ box"), and the analyser can be turned off there.
+- `http://10.42.0.1/spectrum` gives the raw numbers: 120 bands from 20 Hz to 20 kHz, in dBFS + 120, as hex.
+- The **Spectrum** button on the page turns the display on and off. In demo mode it shows a simulated voice.
+
 ## Differences from the Zero
 - Its own 2.4 GHz hotspot (up to 4 devices) at 10.42.0.1.
 - USB serial `EQ8-ESP-01` (the Zero is `EQ8-ZERO-01`; the real iCON's is different again). Two controllers with the

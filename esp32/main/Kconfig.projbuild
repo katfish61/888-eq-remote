@@ -31,4 +31,31 @@ config EQ8_USB_SERIAL
     help
         With the real iCON's serial the 888 joined the two into one 16-channel surface (iCON stuck on 9-16).
 
+config EQ8_SPECTRUM
+    bool "Spectrum analyser (PCM1808 ADC board on an 888 output)"
+    default y
+    help
+        Reads audio from a PCM1808 board over I2S and serves its spectrum at /spectrum for the page.
+        Without the board the page just shows no spectrum.
+
+config EQ8_SPEC_MCLK
+    int "PCM1808 SCKI (master clock) GPIO"
+    depends on EQ8_SPECTRUM
+    default 4
+
+config EQ8_SPEC_BCK
+    int "PCM1808 BCK GPIO"
+    depends on EQ8_SPECTRUM
+    default 5
+
+config EQ8_SPEC_WS
+    int "PCM1808 LRC (word select) GPIO"
+    depends on EQ8_SPECTRUM
+    default 6
+
+config EQ8_SPEC_DIN
+    int "PCM1808 OUT (data) GPIO"
+    depends on EQ8_SPECTRUM
+    default 7
+
 endmenu

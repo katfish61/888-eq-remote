@@ -10,6 +10,7 @@
  *   GET  /log?n=200     recent messages
  *   POST /send          hex bytes with optional W<ms> waits
  *   POST /replug, /away?s=90, /back
+ *   GET  /spectrum      spectrum of an 888 output, with a PCM1808 board fitted (spectrum.c)
  */
 #include <string.h>
 #include "freertos/FreeRTOS.h"
@@ -22,6 +23,7 @@
 #include "esp_system.h"
 #include "esp_mac.h"
 #include "mcu.h"
+#include "spectrum.h"
 
 static const char *TAG = "eq8";
 
@@ -57,6 +59,7 @@ static void start_http(void)
         { .uri = "/replug", .method = HTTP_POST, .handler = mcu_replug_handler },
         { .uri = "/away", .method = HTTP_POST, .handler = mcu_away_handler },
         { .uri = "/back", .method = HTTP_POST, .handler = mcu_back_handler },
+        { .uri = "/spectrum", .method = HTTP_GET, .handler = spectrum_handler },
     };
     for (size_t i = 0; i < sizeof uris / sizeof uris[0]; i++) httpd_register_uri_handler(server, &uris[i]);
     ESP_LOGI(TAG, "web server on port 80");
@@ -160,5 +163,6 @@ void app_main(void)
     snprintf(line, sizeof line, "started (%s)", g_reset_why);
     mcu_log("--", NULL, 0, line);
     start_wifi();
+    spectrum_start();
     start_http();
 }
