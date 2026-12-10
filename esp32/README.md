@@ -86,7 +86,12 @@ Either way:
   headphone level doesn't change the picture, and the cable plugs straight in. In the 888's output routing, set the
   jack to output and send it what you want to see (the L/R mix, a bus, or a channel). Its full level (+6 dBu) fits
   the ADC circuit; a PCM1808 only clips in the top 4 dB, which normal levels never reach.
-- **Or the headphone output** through a 3.5 mm Y-splitter, if X5/X6 is in use. The spectrum then follows the
+- **Or X7/X8** (the 3.5 mm headphone-style jack: tip X7, ring X8), if X5/X6 is in use and you listen on the 1/4"
+  jack. Route the L/R mix or a bus to it so the headphone knob doesn't change the picture. It goes up to +14 dBu,
+  8 dB hotter than X5/X6: with the ADC circuit, peaks above about -8 dBFS flatten the top of the display (harmless;
+  use 270k instead of the 47k to fit its full level, at the cost of 9 dB on X5/X6). A PCM1808 clips above about
+  -12 dBFS here, so it's better on X5/X6.
+- **Or the headphone output** through a 3.5 mm Y-splitter, as a last resort. The spectrum then follows the
   headphone level and whatever you solo; start low and turn up until it fills the graph.
 - The 888's USB-C audio can't be used: it needs a USB host (a computer), and the board's only USB connection is
   already the 888's controller. The TA3 outputs work too, but need a TA3 plug and are hotter than needed.
