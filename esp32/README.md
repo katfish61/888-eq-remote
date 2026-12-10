@@ -51,8 +51,23 @@ A hotspot without internet: some phones and tablets offer to leave it, or send t
 Choose to stay connected (Android: "Keep Wi-Fi connection"; iPhone/iPad: join it and don't tap "Use Other Network").
 
 ## Spectrum analyser (optional)
-With a **PCM1808** ADC board (about £3) the page draws the 888's sound behind the EQ curve, about 10 times a second.
-Without it everything else works the same, and the page shows "spectrum: no audio board".
+The page can draw the 888's sound behind the EQ curve, about 10 times a second. The box needs an audio feed from an
+888 output, in one of two ways. It finds which one is fitted by itself (and checks again every few seconds), so the
+same firmware file works with either, or with neither: then the page shows "spectrum: no audio input".
+
+**Option A: the ESP32's own ADC.** Five parts on a 3.5 mm cable; fits in a small case with the board. About 50 dB of
+range, which is plenty for a display.
+```
+3.5 mm tip (L)    ──[10k]──┐
+3.5 mm ring (R)   ──[10k]──┴──┤├── 1 µF ──┬── GPIO 1
+                                          ├──[100k]── 3V3
+3.5 mm sleeve     ── GND                  └──[100k]── GND
+```
+The two 10k resistors mix left and right; the two 100k hold GPIO 1 at half the supply; the 1 µF passes the audio
+and keeps the 888's output and the ESP32 apart for DC (any 1 µF film or ceramic capacitor).
+
+**Option B: a PCM1808 board** (about £3): 24-bit, 90+ dB of range, a cleaner picture of quiet sounds. Look for a
+module with FMT, MD0 and MD1 pins (or pads), and ideally a 3.5 mm input socket.
 
 | PCM1808 | ESP32-S3 |
 |---|---|
@@ -63,12 +78,15 @@ Without it everything else works the same, and the page shows "spectrum: no audi
 | FMT, MD0, MD1 | GND (I2S format, slave mode) |
 | 3.3V, 5V, GND | 3V3, 5V, GND |
 
-- **Audio in:** an 888 output to the board's L and R inputs, for example the headphone output with a 3.5 mm cable.
-  The board clips at about 1 V RMS, so start with the headphone level low.
+Either way:
+- **Audio in:** an 888 output, for example the headphone output through a 3.5 mm Y-splitter so you keep your
+  headphones. Both inputs take up to about 1 V RMS, so start with the headphone level low and turn it up until the
+  spectrum fills the graph.
 - **What you see** is whatever that output carries, after the EQ, so EQ changes show straight away. Solo (PFL) a
   channel on the 888 to see it on its own, or send a bus to a spare output.
-- The pins can be changed in menuconfig ("888 EQ box"), and the analyser can be turned off there.
-- `http://10.42.0.1/spectrum` gives the raw numbers: 120 bands from 20 Hz to 20 kHz, in dBFS + 120, as hex.
+- Pins, and forcing one input, are in menuconfig ("888 EQ box"); the analyser can be turned off there too.
+- `http://10.42.0.1/spectrum` gives the raw numbers: the input in use (`src`), and 120 bands from 20 Hz to 20 kHz in
+  dBFS + 120, as hex.
 - The **Spectrum** button on the page turns the display on and off. In demo mode it shows a simulated voice.
 
 ## Differences from the Zero

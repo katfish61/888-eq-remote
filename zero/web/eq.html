@@ -201,7 +201,7 @@ body.float32 #floatWarn { display: block; }
     <span id="sync"></span>
     <span class="sp"></span>
     <span id="note"></span>
-    <button id="specBtn" title="Spectrum of the 888's output behind the curve (ESP32 with a PCM1808 audio board; simulated in demo)">Spectrum</button>
+    <button id="specBtn" title="Spectrum of an 888 output behind the curve (ESP32 with an audio input: its own ADC or a PCM1808 board; simulated in demo)">Spectrum</button>
     <button id="flatBtn">Flat band</button>
     <button id="readBtn" class="on" title="Read this channel's EQ from the 888 again (band presses only, no sweeps)">Re-read</button>
     <button id="roomBtn" class="on" style="display:none" title="The 888 put the iCON on 9-16 behind the Zero. The Zero leaves the 888 until you tap Zero back: power-cycle the iCON meanwhile">iCON on 9-16: fix</button>
@@ -883,7 +883,7 @@ function hpfDb(h, f) { if (!h.on) return 0; const r = f / h.f; return 20 * Math.
 const cv = document.getElementById("curve"), box = document.getElementById("curveBox");
 /* ===================================================================================
    Spectrum behind the curve. Live: the ESP32's GET /spectrum (an 888 output through a PCM1808 board; the 888 output
-   is after the EQ, so EQ changes show in it). Demo: a simulated voice with some low rumble, run through the page's EQ.
+   is after the EQ, so EQ changes show in it; the ESP32 reads it with its own ADC or a PCM1808 board). Demo: a simulated voice with some low rumble, run through the page's EQ.
    =================================================================================== */
 const SPEC = { on: localStorage.getItem("eq8.spec") !== "0", db: null, f0: 20, f1: 20000, why: "", next: 0, busy: false };
 const SPEC_LO = -100, SPEC_HI = 0;          // dBFS shown from the bottom to the top of the graph

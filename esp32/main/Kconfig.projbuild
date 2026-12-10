@@ -32,30 +32,48 @@ config EQ8_USB_SERIAL
         With the real iCON's serial the 888 joined the two into one 16-channel surface (iCON stuck on 9-16).
 
 config EQ8_SPECTRUM
-    bool "Spectrum analyser (PCM1808 ADC board on an 888 output)"
+    bool "Spectrum analyser (audio from an 888 output)"
     default y
     help
-        Reads audio from a PCM1808 board over I2S and serves its spectrum at /spectrum for the page.
-        Without the board the page just shows no spectrum.
+        Reads audio from an 888 output and serves its spectrum at /spectrum for the page.
+        Without an audio input the page just shows no spectrum.
+
+choice EQ8_SPEC_SRC
+    prompt "Audio input for the spectrum"
+    depends on EQ8_SPECTRUM
+    default EQ8_SPEC_SRC_AUTO
+    config EQ8_SPEC_SRC_AUTO
+        bool "Auto: PCM1808 board if fitted, else the built-in ADC if its circuit is there"
+    config EQ8_SPEC_SRC_PCM1808
+        bool "PCM1808 board only"
+    config EQ8_SPEC_SRC_ADC
+        bool "Built-in ADC only"
+endchoice
 
 config EQ8_SPEC_MCLK
     int "PCM1808 SCKI (master clock) GPIO"
-    depends on EQ8_SPECTRUM
+    depends on EQ8_SPEC_SRC_AUTO || EQ8_SPEC_SRC_PCM1808
     default 4
 
 config EQ8_SPEC_BCK
     int "PCM1808 BCK GPIO"
-    depends on EQ8_SPECTRUM
+    depends on EQ8_SPEC_SRC_AUTO || EQ8_SPEC_SRC_PCM1808
     default 5
 
 config EQ8_SPEC_WS
     int "PCM1808 LRC (word select) GPIO"
-    depends on EQ8_SPECTRUM
+    depends on EQ8_SPEC_SRC_AUTO || EQ8_SPEC_SRC_PCM1808
     default 6
 
 config EQ8_SPEC_DIN
     int "PCM1808 OUT (data) GPIO"
-    depends on EQ8_SPECTRUM
+    depends on EQ8_SPEC_SRC_AUTO || EQ8_SPEC_SRC_PCM1808
     default 7
+
+config EQ8_SPEC_ADC_GPIO
+    int "Built-in ADC input GPIO (ADC1: GPIO 1-10)"
+    depends on EQ8_SPEC_SRC_AUTO || EQ8_SPEC_SRC_ADC
+    range 1 10
+    default 1
 
 endmenu
