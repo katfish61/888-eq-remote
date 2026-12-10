@@ -33,9 +33,11 @@ If Connect doesn't find the board, hold its **BOOT** button while plugging it in
 
 ## 2. Connect it to the 888
 ```
-888  [USB-A] ── powered hub ──┬── iCON Platform M+
-                              └── [USB]  ESP32-S3      (data and power from the 888)
+888  [USB-A] ── USB hub ──┬── iCON Platform M+
+                          └── [USB]  ESP32-S3      (data and power from the 888)
 ```
+- Any USB hub will do; it doesn't need its own power. The 888's USB-A port powers the board, and the iCON runs on
+  its own supply.
 - On the 888: **Controllers > Multiple Controllers = Individual**.
 - Nothing in the board's COM port while it's on the 888.
 - If the iCON and the board are both plugged in when the 888 starts, that's fine. If the iCON is power-cycled or

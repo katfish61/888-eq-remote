@@ -35,11 +35,12 @@ The program, page and logs live in `/boot/firmware/eq8/` (still writable with th
 
 ## 3. Connect it to the 888
 ```
-888  [USB-A] ── powered hub ──┬── iCON Platform M+
-                              └── Pi Zero data port (micro-USB marked USB, not PWR)
+888  [USB-A] ── USB hub ──┬── iCON Platform M+
+                          └── Pi Zero data port (micro-USB marked USB, not PWR)
 ```
 - On the 888: **Controllers > Multiple Controllers = Individual**.
-- Power the iCON from its own supply, not from the hub.
+- Any USB hub will do; it doesn't need its own power. The 888's USB-A port powers the Zero. Power the iCON from its
+  own supply, not from the hub.
 - **Order matters:** the iCON should connect while the Zero is off the 888 (or both at 888 start-up). If the iCON
   connects while the Zero is already on, the 888 puts the iCON on channels 9-16. The Zero watches for the iCON
   dropping off and steps aside for 45 s so it reconnects on 1-8; if it still lands on 9-16, the page shows a fix button.

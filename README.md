@@ -46,8 +46,8 @@ The page itself is [`zero/web/eq.html`](zero/web/eq.html); both boxes serve it.
 1. Get an **ESP32-S3** board with two USB-C ports (COM and USB), e.g. an ESP32-S3 DevKitC-1 or YD-ESP32-S3.
 2. Flash [`esp32/firmware/eq8-esp32.bin`](esp32/firmware/eq8-esp32.bin) at address `0x0` with Espressif's web
    flasher (details in [`esp32/README.md`](esp32/README.md)).
-3. On the 888, set **Multiple Controllers = Individual**, and plug the board's **USB** port into a powered hub on the
-   888's USB-A port (with an iCON too, if you have one).
+3. On the 888, set **Multiple Controllers = Individual**, and plug the board's **USB** port into a USB hub on the
+   888's USB-A port (with an iCON too, if you have one). The hub doesn't need its own power supply.
 4. On the tablet, join the Wi-Fi **888 EQ** (password `888eqremote`; change it when building from source), open
    **http://10.42.0.1/** and tap **Go live**.
 
