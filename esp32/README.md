@@ -60,13 +60,14 @@ same firmware file works with either, or with neither: then the page shows "spec
 **Option A: the ESP32's own ADC.** Five parts on a 3.5 mm cable; fits in a small case with the board. About 50 dB of
 range, which is plenty for a display.
 ```
-3.5 mm tip (L)    ──[10k]──┐
-3.5 mm ring (R)   ──[10k]──┴──┤├── 1 µF ──┬── GPIO 1
+3.5 mm tip (L)    ──[47k]──┐
+3.5 mm ring (R)   ──[47k]──┴──┤├── 1 µF ──┬── GPIO 1
                                           ├──[100k]── 3V3
 3.5 mm sleeve     ── GND                  └──[100k]── GND
 ```
-The two 10k resistors mix left and right; the two 100k hold GPIO 1 at half the supply; the 1 µF passes the audio
-and keeps the 888's output and the ESP32 apart for DC (any 1 µF film or ceramic capacitor).
+The two 47k resistors mix left and right, and leave room for the 888's hottest output level; the two 100k hold
+GPIO 1 at half the supply; the 1 µF passes the audio and keeps the 888's output and the ESP32 apart for DC (any 1 µF
+film or ceramic capacitor).
 
 **Option B: a PCM1808 board** (about £3): 24-bit, 90+ dB of range, a cleaner picture of quiet sounds. Look for a
 module with FMT, MD0 and MD1 pins (or pads), and ideally a 3.5 mm input socket.
@@ -81,9 +82,14 @@ module with FMT, MD0 and MD1 pins (or pads), and ideally a 3.5 mm input socket.
 | 3.3V, 5V, GND | 3V3, 5V, GND |
 
 Either way:
-- **Audio in:** an 888 output, for example the headphone output through a 3.5 mm Y-splitter so you keep your
-  headphones. Both inputs take up to about 1 V RMS, so start with the headphone level low and turn it up until the
-  spectrum fills the graph.
+- **Audio in: the 888's X5/X6 output** (the 3.5 mm stereo line output) is the best feed. It needs no splitter, the
+  headphone level doesn't change the picture, and the cable plugs straight in. In the 888's output routing, set the
+  jack to output and send it what you want to see (the L/R mix, a bus, or a channel). Its full level (+6 dBu) fits
+  the ADC circuit; a PCM1808 only clips in the top 4 dB, which normal levels never reach.
+- **Or the headphone output** through a 3.5 mm Y-splitter, if X5/X6 is in use. The spectrum then follows the
+  headphone level and whatever you solo; start low and turn up until it fills the graph.
+- The 888's USB-C audio can't be used: it needs a USB host (a computer), and the board's only USB connection is
+  already the 888's controller. The TA3 outputs work too, but need a TA3 plug and are hotter than needed.
 - **What you see** is whatever that output carries, after the EQ, so EQ changes show straight away. Solo (PFL) a
   channel on the 888 to see it on its own, or send a bus to a spare output.
 - Pins, and forcing one input, are in menuconfig ("888 EQ box"); the analyser can be turned off there too.

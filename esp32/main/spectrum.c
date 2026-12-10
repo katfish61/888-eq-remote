@@ -1,11 +1,11 @@
 /*
- * Spectrum analyser: audio from an 888 output (headphones or a spare line out), from one of two sources:
+ * Spectrum analyser: audio from an 888 output (X5/X6 line out, or headphones), from one of two sources:
  *
  *  - PCM1808 ADC board on I2S (best: 24-bit, 90+ dB range).
  *      PCM1808 in slave mode (MD0, MD1 to GND), I2S format (FMT to GND).
  *      ESP32 -> PCM1808: MCLK -> SCKI, BCK -> BCK, WS -> LRC;  PCM1808 OUT -> ESP32 DIN.
  *  - The ESP32's own ADC on one pin (no extra board; about 50 dB range, plenty for a display).
- *      L and R through 10k each to a node, 1 uF from the node to the pin, and 100k from the pin to 3V3 and
+ *      L and R through 47k each to a node, 1 uF from the node to the pin, and 100k from the pin to 3V3 and
  *      another 100k to GND (biases it to mid-rail).
  *
  * "Auto" (the default) listens to the PCM1808 for a second; if that's all zeros it checks the ADC pin for the bias
