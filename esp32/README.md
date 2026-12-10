@@ -66,8 +66,15 @@ range, which is plenty for a display.
 3.5 mm sleeve     ── GND                  └──[100k]── GND
 ```
 The two 47k resistors mix left and right, and leave room for the 888's hottest output level; the two 100k hold
-GPIO 1 at half the supply; the 1 µF passes the audio and keeps the 888's output and the ESP32 apart for DC (any 1 µF
-film or ceramic capacitor).
+GPIO 1 at half the supply; the 1 µF passes the audio and keeps the 888's output and the ESP32 apart for DC.
+
+| Part | Qty | Notes |
+|---|---|---|
+| 47 kΩ resistor | 2 | Any wattage: 1/4 W is easiest to handle, but 1/8 W or a tiny SMD one is plenty (they carry under 1 mW) |
+| 100 kΩ resistor | 2 | Same |
+| 1 µF capacitor | 1 | Ceramic ("105") or film, 10 V or more. An electrolytic works with its + leg toward GPIO 1 |
+| 3.5 mm stereo plug | 1 | A screw-terminal plug needs no soldering. On a 4-pole (TRRS) one, wire both Ring 2 and Sleeve to GND |
+| Wires | 3 | To the board's GPIO 1, 3V3 and GND |
 
 **Option B: a PCM1808 board** (about £3): 24-bit, 90+ dB of range, a cleaner picture of quiet sounds. Look for a
 module with FMT, MD0 and MD1 pins (or pads), and ideally a 3.5 mm input socket.
