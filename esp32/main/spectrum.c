@@ -49,6 +49,7 @@ static const char *s_src = "";
 #define HOP 4800                          /* new samples between FFTs: 100 ms */
 
 static float *s_ring, *s_re, *s_im, *s_win, *s_cos, *s_sin;
+static float *s_pow;                         /* per-bin power, averaged over frames (steadies the noise floor) */
 static int s_lo[SPEC_BANDS], s_hi[SPEC_BANDS];
 static float s_fc[SPEC_BANDS];               /* band centre in FFT bins */
 static float s_smooth[SPEC_BANDS];
@@ -80,13 +81,16 @@ static void analyse(int head)
     fft(s_re, s_im);
     /* A full-scale sine through a Hann window peaks at N/4 in its bin. */
     const float ref = (N / 4.0f) * (N / 4.0f);
+    /* Average each bin's power with the previous frames (half new, half old): noise flickers about a third as
+       much, so a band's loudest bin no longer lifts the floor; a new tone shows within 3 dB at once, 1 dB in 0.2 s. */
+    for (int k = 0; k < N / 2; k++) s_pow[k] = 0.5f * s_pow[k] + 0.5f * (s_re[k] * s_re[k] + s_im[k] * s_im[k]);
     for (int b = 0; b < SPEC_BANDS; b++) {
         float p = 0;
         if (s_hi[b] - s_lo[b] < 2) {               /* band narrower than a bin or two (low end): blend the nearest two */
             int k = (int)s_fc[b]; float t = s_fc[b] - k;
-            p = (1 - t) * (s_re[k] * s_re[k] + s_im[k] * s_im[k]) + t * (s_re[k + 1] * s_re[k + 1] + s_im[k + 1] * s_im[k + 1]);
+            p = (1 - t) * s_pow[k] + t * s_pow[k + 1];
         } else
-            for (int k = s_lo[b]; k <= s_hi[b]; k++) { float q = s_re[k] * s_re[k] + s_im[k] * s_im[k]; if (q > p) p = q; }
+            for (int k = s_lo[b]; k <= s_hi[b]; k++) if (s_pow[k] > p) p = s_pow[k];
         float db = 10.0f * log10f(p / ref + 1e-14f);
         if (db < -120) db = -120;
         /* rise at once, fall about 30 dB a second */
@@ -118,6 +122,7 @@ static void no_input(const char *why)
     s_state = 2; s_why = why; s_src = "";
     memset(s_db, 0, sizeof s_db); s_rms = -120;
     for (int b = 0; b < SPEC_BANDS; b++) s_smooth[b] = -120;
+    if (s_pow) memset(s_pow, 0, N / 2 * sizeof(float));
     s_fresh = 0; s_sq = 0; s_sqn = 0;
 }
 
@@ -262,7 +267,8 @@ void spectrum_start(void)
 {
     s_ring = calloc(N, sizeof(float)); s_re = malloc(N * sizeof(float)); s_im = malloc(N * sizeof(float));
     s_win = malloc(N * sizeof(float)); s_cos = malloc(N / 2 * sizeof(float)); s_sin = malloc(N / 2 * sizeof(float));
-    if (!s_ring || !s_re || !s_im || !s_win || !s_cos || !s_sin) { s_why = "out of memory"; s_state = 2; return; }
+    s_pow = calloc(N / 2, sizeof(float));
+    if (!s_ring || !s_re || !s_im || !s_win || !s_cos || !s_sin || !s_pow) { s_why = "out of memory"; s_state = 2; return; }
     for (int i = 0; i < N; i++) s_win[i] = 0.5f - 0.5f * cosf(2 * (float)M_PI * i / (N - 1));
     for (int i = 0; i < N / 2; i++) { s_cos[i] = cosf(2 * (float)M_PI * i / N); s_sin[i] = sinf(2 * (float)M_PI * i / N); }
     const float bin = (float)SR / N;

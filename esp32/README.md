@@ -57,7 +57,7 @@ The page can draw the 888's sound behind the EQ curve, about 10 times a second. 
 888 output, in one of two ways. It finds which one is fitted by itself (and checks again every few seconds), so the
 same firmware file works with either, or with neither: then the page shows "spectrum: no audio input".
 
-**Option A: the ESP32's own ADC.** Five parts on a 3.5 mm cable; fits in a small case with the board. About 50 dB of
+**Option A: the ESP32's own ADC.** Five parts on a 3.5 mm cable; fits in the case with the board. About 50 dB of
 range, which is plenty for a display.
 ```
 3.5 mm tip (L)    ──[47k]──┐
@@ -73,8 +73,31 @@ GPIO 1 at half the supply; the 1 µF passes the audio and keeps the 888's output
 | 47 kΩ resistor | 2 | Any wattage: 1/4 W is easiest to handle, but 1/8 W or a tiny SMD one is plenty (they carry under 1 mW) |
 | 100 kΩ resistor | 2 | Same |
 | 1 µF capacitor | 1 | Ceramic ("105") or film, 10 V or more. An electrolytic works with its + leg toward GPIO 1 |
-| 3.5 mm stereo plug | 1 | A screw-terminal plug needs no soldering. On a 4-pole (TRRS) one, wire both Ring 2 and Sleeve to GND |
-| Wires | 3 | To the board's GPIO 1, 3V3 and GND |
+| 3.5 mm stereo plug | 1 | Metal, solder type, with a long barrel (e.g. Rean/Neutrik): the 47k resistors go inside it. On a 4-pole (TRRS) plug, wire both Ring 2 and Sleeve to GND |
+| Shielded single-core cable | ~0.5 m | Guitar or mic lead: just long enough to reach X5/X6 |
+| Heat-shrink, short wire | | Sleeves for every lead; short wires to 3V3 and GND |
+
+**Building it** (47k in the plug, the rest in the case, a fixed cable between):
+```
+ plug shell                         cable (shielded)           in the case
+ tip  (L) ──[47k]──┐
+ ring (R) ──[47k]──┴── core ─────────────────────── ┤├ 1 µF ──┬── GPIO 1
+                                                              ├──[100k]── 3V3
+ sleeve   ─────────── screen ───────────────────────── GND    └──[100k]── GND
+```
+1. Drill a hole in the case just big enough for the cable. Thread the cable through it, and through the plug's
+   cover, before soldering either end.
+2. **Plug:** one 47k to the tip tab, one to the ring tab; twist their free ends together with the cable core and
+   solder. Screen to the sleeve tab. Sleeve each resistor in heat-shrink: the metal shell is GND, and a bare lead
+   touching it shorts the signal. Close the cover.
+3. **Case:** tie a knot (or a tight cable tie) in the cable just inside the hole, so a tug pulls on the case and
+   not the joints, and leave a short loop of slack. Core → 1 µF → GPIO 1; 100k from GPIO 1 to 3V3; 100k from GPIO 1
+   to GND; screen to GND. Keep the GPIO 1 end short and solder the 100k pair as close to the pins as you can.
+   Heat-shrink every lead.
+4. **Check with a meter** before plugging it in: tip to ring about 94k; tip or ring to sleeve, no connection. With
+   the board powered and nothing in the plug, GPIO 1 reads about 1.65 V.
+5. Plug into X5/X6 and turn on **Spectrum** on the page: it changes from "no audio input" to a live display within
+   about 5 seconds.
 
 **Option B: a PCM1808 board** (about £3): 24-bit, 90+ dB of range, a cleaner picture of quiet sounds. Look for a
 module with FMT, MD0 and MD1 pins (or pads), and ideally a 3.5 mm input socket.

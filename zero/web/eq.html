@@ -885,8 +885,10 @@ const cv = document.getElementById("curve"), box = document.getElementById("curv
    Spectrum behind the curve. Live: the ESP32's GET /spectrum (an 888 output through a PCM1808 board; the 888 output
    is after the EQ, so EQ changes show in it; the ESP32 reads it with its own ADC or a PCM1808 board). Demo: a simulated voice with some low rumble, run through the page's EQ.
    =================================================================================== */
-const SPEC = { on: localStorage.getItem("eq8.spec") !== "0", db: null, f0: 20, f1: 20000, why: "", next: 0, busy: false };
-const SPEC_LO = -100, SPEC_HI = 0;          // dBFS shown from the bottom to the top of the graph
+const SPEC = { on: localStorage.getItem("eq8.spec") !== "0", db: null, f0: 20, f1: 20000, why: "", src: "", next: 0, busy: false };
+// dBFS shown from the bottom to the top of the graph: the ESP32's own ADC has about 60 dB of range, so its noise floor
+// sits near the bottom at -75; the PCM1808 (and the demo) use -100.
+const SPEC_HI = 0, specLo = () => (SPEC.src === "adc" ? -75 : -100);
 function eqDb(T, f) {
   let s = hpfDb(T.hpf, f);
   if (T.mode !== "off") T.bands.forEach((b, i) => { if (b.active) s += magDb(bandFilter(b, i), f); });
@@ -894,7 +896,7 @@ function eqDb(T, f) {
 }
 function drawSpectrum(x, fx, W, H, pad, dpr) {
   const d = SPEC.on && SPEC.db;
-  const sy = (v) => H - pad - ((clamp(v, SPEC_LO, SPEC_HI) - SPEC_LO) / (SPEC_HI - SPEC_LO)) * (H - 2 * pad);
+  const lo = specLo(), sy = (v) => H - pad - ((clamp(v, lo, SPEC_HI) - lo) / (SPEC_HI - lo)) * (H - 2 * pad);
   if (SPEC.on && (link.kind === "demo" || SPEC.why)) {
     x.fillStyle = "#4a4a4a"; x.font = `${11 * dpr}px Arial`; x.textAlign = "right";
     x.fillText(link.kind === "demo" ? "spectrum: simulated" : "spectrum: " + SPEC.why, W - 6 * dpr, H - 20 * dpr);
@@ -936,7 +938,7 @@ function demoSpectrum() {
     db += eqDb(T, f) + (Math.random() - 0.5) * 5;
     out[i] = db > out[i] ? db : Math.max(db, out[i] - 3);
   }
-  SPEC.db = out; SPEC.f0 = 20; SPEC.f1 = 20000; SPEC.why = "";
+  SPEC.db = out; SPEC.f0 = 20; SPEC.f1 = 20000; SPEC.src = "demo"; SPEC.why = "";
 }
 async function liveSpectrum() {
   if (SPEC.busy || Date.now() < SPEC.next) return;
@@ -949,7 +951,7 @@ async function liveSpectrum() {
     if (!j.ok) { SPEC.db = null; SPEC.why = j.why || "no audio"; SPEC.next = Date.now() + 2000; return; }
     const d = new Array(j.n);
     for (let i = 0; i < j.n; i++) d[i] = parseInt(j.db.substr(2 * i, 2), 16) - 120;
-    SPEC.db = d; SPEC.f0 = j.f0; SPEC.f1 = j.f1; SPEC.why = "";
+    SPEC.db = d; SPEC.f0 = j.f0; SPEC.f1 = j.f1; SPEC.src = j.src || ""; SPEC.why = "";
   } catch (e) { SPEC.db = null; SPEC.why = ""; SPEC.next = Date.now() + 1000; }
   finally { clearTimeout(to); SPEC.busy = false; }
 }
