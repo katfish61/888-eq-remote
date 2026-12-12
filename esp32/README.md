@@ -57,8 +57,8 @@ The page can draw the 888's sound behind the EQ curve, about 10 times a second. 
 888 output, in one of two ways. It finds which one is fitted by itself (and checks again every few seconds), so the
 same firmware file works with either, or with neither: then the page shows "spectrum: no audio input".
 
-**Option A: the ESP32's own ADC.** Five parts in a small inline box with a 3.5 mm socket, and a thin cable to the
-board. About 50-60 dB of range, which is plenty for a display.
+**Option A: the ESP32's own ADC.** Five parts and a 3.5 mm socket, in a small inline box on a thin cable, or in a
+second case stacked under the board's. About 50-60 dB of range, which is plenty for a display.
 ```
 3.5 mm tip (L)    ──[47k]──┐
 3.5 mm ring (R)   ──[47k]──┴──┤├── 1 µF ──┬── GPIO 1
@@ -102,6 +102,19 @@ X5/X6 ─ 3.5 mm cable ─► inline box                                  2-core
    connection. With the board powered, GPIO 1 reads about 1.65 V.
 6. Plug an ordinary 3.5 mm cable from X5/X6 into the box and turn on **Spectrum** on the page: it shows a live
    display within about 5 seconds.
+
+**Or stacked:** a second case like the board's, fixed underneath it, holds the stripboard and the socket, with short
+wires up into the board's case. It makes one solid unit with no cable to snag.
+- **Wiring:** the same as above, with three short wires in place of the shielded cable: the GPIO 1 line to GPIO 1,
+  the 3V3 strip to 3V3, the GND strip to GND. Twist them together; over this short distance they need no screen (if
+  you use shielded cable anyway, the screen goes to GND at both ends).
+- **Socket opening:** big enough for the plug's body, not just its 3.5 mm barrel. Many cable plugs have a moulding
+  that needs about 6-8 mm of room around the barrel to go all the way in, and a plug that isn't fully home can short
+  the tip or ring to the sleeve. Try a few cables.
+- **Fix the socket firmly** (its nut, or glue for a PCB-mount one), so pushing a plug in doesn't strain the joints.
+- **Leave room for the USB-C plugs:** the lower case must not catch a plug's moulding in the board's COM and USB
+  ports.
+- Do the same **meter checks** (step 5) before connecting the 888.
 
 **Option B: a PCM1808 board** (about £3): 24-bit, 90+ dB of range, a cleaner picture of quiet sounds. Look for a
 module with FMT, MD0 and MD1 pins (or pads), and ideally a 3.5 mm input socket.
