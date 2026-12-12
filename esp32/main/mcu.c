@@ -33,7 +33,7 @@ static char s_bands_ch[8];               /* "Ch 1": the channel the band snapsho
 static char s_bands[3][113];             /* last display seen with LF / MF / HF lit */
 static bool s_band_seen[3];
 static bool s_band_fresh;                /* the band label has been redrawn since the channel number last changed */
-static uint32_t s_in_msgs, s_out_msgs, s_handshakes, s_queries, s_scan_ok, s_scan_miss;
+static uint32_t s_in_msgs, s_out_msgs, s_handshakes, s_queries, s_scan_ok, s_scan_miss, s_garbled;
 static bool s_extended;
 const char *g_reset_why = "";            /* why the board last started (set by main.c): "power-dip" means brownout */
 int g_wifi_clients;                      /* devices on our hotspot (main.c) */
@@ -136,13 +136,23 @@ static void label_of(const char *lcd, char out[8])
 }
 
 /* Which band the 888 shows lit now, for the log: "LF", "MF", "HF", or "no band" off the EQ screen. */
-static const char *lit_band(void)
+static const char *lit_band(char out[40])
 {
     static const char *names[] = {"LF", "MF", "HF"};
     xSemaphoreTake(s_lock, portMAX_DELAY);
     int b = band_of(s_lcd);
+    if (b >= 0) strcpy(out, names[b]);
+    else {                                     /* what the band label area shows instead, for the log */
+        char area[22];
+        memcpy(area, s_lcd + 56 + 35, 21);
+        area[21] = 0;
+        for (int i = 20; i >= 0 && area[i] == ' '; i--) area[i] = 0;
+        const char *a = area;
+        while (*a == ' ') a++;
+        snprintf(out, 40, "no band: '%s'", a);
+    }
     xSemaphoreGive(s_lock);
-    return b >= 0 ? names[b] : "no band";
+    return out;
 }
 
 /* Keep the display as last seen for each band of the open channel (call with s_lock held). On a channel change the
@@ -269,6 +279,9 @@ static void on_message(const uint8_t *m, size_t len)
 {
     char note[80] = "";
     s_in_msgs++;
+    /* A SysEx from the 888 that doesn't start with the Mackie header lost bytes on the way in. */
+    bool garbled = len >= 5 && m[0] == 0xF0 && memcmp(m, MCU_HDR, 5);
+    if (garbled) s_garbled++;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     if (len == 3 && m[0] == 0x90 && m[1] >= 0x18 && m[1] <= 0x1F) s_sel[m[1] - 0x18] = m[2] > 0;
     else if (len == 3 && m[0] == 0x90 && m[1] >= 0x08 && m[1] <= 0x0F) s_solo[m[1] - 0x08] = m[2] > 0;
@@ -294,7 +307,9 @@ static void on_message(const uint8_t *m, size_t len)
     bool noisy = (m[0] & 0xF0) == 0xD0 || (m[0] & 0xF0) == 0xA0 || (m[0] == 0xB0 && len == 3 && (m[1] & 0xF0) == 0x30);
     if (!noisy) {
         char txt[96];
-        if (note[0]) snprintf(txt, sizeof txt, "text='%.80s'", note); else txt[0] = 0;
+        if (note[0]) snprintf(txt, sizeof txt, "text='%.80s'", note);
+        else if (garbled) snprintf(txt, sizeof txt, "start missing: a display update lost");
+        else txt[0] = 0;
         mcu_log("<-", m, len, txt);
     }
     handshake(m, len);
@@ -308,10 +323,20 @@ static void usb_rx_task(void *arg)
     bool in_sx = false;
     uint8_t msg[3], running = 0;
     size_t have = 0, need = 0;
-    uint8_t buf[64];
+    uint8_t buf[96];
+    uint32_t odd_seen = 0;
     while (1) {
+        uint8_t odd_pkt[4];
+        uint32_t odd = usb_icon_odd(odd_pkt);
+        if (odd != odd_seen) {
+            char t[72];
+            snprintf(t, sizeof t, "usb: skipped %lu reserved packet(s) (%lu so far), last %02X %02X %02X %02X",
+                     (unsigned long)(odd - odd_seen), (unsigned long)odd, odd_pkt[0], odd_pkt[1], odd_pkt[2], odd_pkt[3]);
+            mcu_log("--", NULL, 0, t);
+            odd_seen = odd;
+        }
         size_t n = usb_icon_read(buf, sizeof buf);
-        if (!n) { vTaskDelay(1); continue; }
+        if (!n) { usb_icon_wait(10); continue; }
         for (size_t i = 0; i < n; i++) {
             uint8_t b = buf[i];
             if (b >= 0xF8) continue;                    /* realtime */
@@ -374,8 +399,8 @@ static void scanner_task(void *arg)
             /* In the events log while the page was recently busy (a step there can race the page's own band
                choice), and whenever the 888 didn't answer; otherwise only in the full log (one every ~0.5 s). */
             static const char *names[] = {"LF", "MF", "HF"};
-            char note[64];
-            snprintf(note, sizeof note, "band step %s -> %s%s", before >= 0 ? names[before] : "?", lit_band(),
+            char note[80], lit[40];
+            snprintf(note, sizeof note, "band step %s -> %s%s", before >= 0 ? names[before] : "?", lit_band(lit),
                      answered ? "" : " (no answer yet)");
             mcu_log(!answered || now_s() - s_page_t < 8.0 ? "--" : "  ", NULL, 0, note);
         }
@@ -423,12 +448,13 @@ esp_err_t mcu_status_handler(httpd_req_t *req)
     static char body[1400];
     char *p = body, *end = body + sizeof body;
     double now = now_s(), left = s_away_until > now ? s_away_until - now : 0;
+    uint8_t odd_pkt[4];
     xSemaphoreTake(s_lock, portMAX_DELAY);
     p += snprintf(p, end - p,
-                  "{\"bridge\":\"esp32-s3\",\"device\":%s,\"in_msgs\":%lu,\"out_msgs\":%lu,\"handshakes\":%lu,\"queries\":%lu,\"scan_ok\":%lu,\"scan_miss\":%lu,"
+                  "{\"bridge\":\"esp32-s3\",\"device\":%s,\"in_msgs\":%lu,\"out_msgs\":%lu,\"handshakes\":%lu,\"queries\":%lu,\"scan_ok\":%lu,\"scan_miss\":%lu,\"garbled\":%lu,\"usb_odd\":%lu,"
                   "\"zscan\":true,\"extended\":%s,\"away_left\":%.1f,\"away_why\":\"%s\",\"uptime\":%.0f,\"reset\":\"%s\",\"clients\":%d,\"sel\":",
                   usb_icon_mounted() ? "\"usb\"" : "null", (unsigned long)s_in_msgs, (unsigned long)s_out_msgs,
-                  (unsigned long)s_handshakes, (unsigned long)s_queries, (unsigned long)s_scan_ok, (unsigned long)s_scan_miss, s_extended ? "true" : "false", left, left > 0 ? s_away_why : "", now, g_reset_why, g_wifi_clients);
+                  (unsigned long)s_handshakes, (unsigned long)s_queries, (unsigned long)s_scan_ok, (unsigned long)s_scan_miss, (unsigned long)s_garbled, (unsigned long)usb_icon_odd(odd_pkt), s_extended ? "true" : "false", left, left > 0 ? s_away_why : "", now, g_reset_why, g_wifi_clients);
     json_tri(&p, end, s_sel);
     p += snprintf(p, end - p, ",\"solo\":");
     json_tri(&p, end, s_solo);
@@ -489,8 +515,8 @@ static esp_err_t reply(httpd_req_t *req, const char *status, const char *text)
 
 static void sent_note(const uint8_t *d, size_t n)
 {
-    char note[40];
-    snprintf(note, sizeof note, "sent via /send (888 on %s)", lit_band());
+    char note[72], lit[40];
+    snprintf(note, sizeof note, "sent via /send (888 on %s)", lit_band(lit));
     mcu_log("->", d, n, note);
 }
 
@@ -511,8 +537,8 @@ esp_err_t mcu_send_handler(httpd_req_t *req)
     if (note) {
         *note++ = 0;
         while (*note == ' ') note++;
-        char line[96];
-        snprintf(line, sizeof line, "page: %.70s (888 on %s)", note, lit_band());
+        char line[128], lit[40];
+        snprintf(line, sizeof line, "page: %.70s (888 on %s)", note, lit_band(lit));
         mcu_log("--", NULL, 0, line);
     }
     if (!usb_icon_mounted()) return reply(req, "400 Bad Request", "error: not connected to the recorder\n");

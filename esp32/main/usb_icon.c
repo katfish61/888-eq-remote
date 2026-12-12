@@ -9,6 +9,7 @@
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
 #include "esp_log.h"
 #include "tinyusb.h"
 #include "tusb.h"
@@ -69,10 +70,44 @@ void usb_icon_init(void)
 
 bool usb_icon_mounted(void) { return tud_mounted(); }
 
+/* Whole USB-MIDI packets, read here rather than with tud_midi_stream_read(): that one returns 0 when it meets a
+   packet with code index 0 or 1 (reserved), and so drops every byte it had already copied in that call. Display
+   messages arrived with their header missing (F0 00 00 2A ..., 2026-12-12), and the box's copy of the 888's screen
+   went wrong. Here a reserved packet is counted and skipped on its own. */
+static volatile uint32_t s_odd;
+static uint8_t s_odd_last[4];
+static TaskHandle_t s_rx_task;
+
+void tud_midi_rx_cb(uint8_t itf)
+{
+    (void)itf;
+    if (s_rx_task) xTaskNotifyGive(s_rx_task);
+}
+
+void usb_icon_wait(uint32_t ms)
+{
+    s_rx_task = xTaskGetCurrentTaskHandle();
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(ms) ? pdMS_TO_TICKS(ms) : 1);
+}
+
+uint32_t usb_icon_odd(uint8_t last[4])
+{
+    memcpy(last, s_odd_last, 4);
+    return s_odd;
+}
+
 size_t usb_icon_read(uint8_t *buf, size_t len)
 {
-    if (!tud_midi_available()) return 0;
-    return tud_midi_stream_read(buf, len);
+    static const uint8_t cin_len[16] = {0, 0, 2, 3, 3, 1, 2, 3, 3, 3, 3, 3, 2, 2, 3, 1};
+    size_t n = 0;
+    uint8_t pkt[4];
+    while (n + 3 <= len && tud_midi_available() && tud_midi_packet_read(pkt)) {
+        uint8_t cin = pkt[0] & 0x0F, k = cin_len[cin];
+        if (!k) { memcpy(s_odd_last, pkt, 4); s_odd++; continue; }
+        memcpy(buf + n, pkt + 1, k);
+        n += k;
+    }
+    return n;
 }
 
 void usb_icon_write(const uint8_t *data, size_t len)

@@ -498,29 +498,36 @@ const LiveLink = {
     throw new Error("the 888 didn't show the EQ values (is the pass-through connected?): nothing more was sent");
   },
   async wake() { if (this.awake) return; await this.ensureEq(); },
+  /* The band the 888 has lit, from a few fresh readings (one straight after a press can lack it); null if none. */
+  async litBand() {
+    for (let i = 0; i < 4; i++) { const r = await this.readLcd(); if (r && r.band != null) return r.band; await sleep(150); }
+    return null;
+  },
+  /* Select band b, always from a reading of the lit band: never pressing on a guess. A press whose answer was slow
+     used to count as missed and was pressed again, which went one band too far; the knob turn after it changed HF
+     instead of LF (2026-12-12). Throws, with nothing turned, if b isn't seen lit at the end. */
   async toBand(b) {
     if (this.ctlBand === null) await this.ensureEq();
     if (this.ctlBand === null) throw new Error("the EQ is off on the 888: switch it to PRE to change the bands");
-    if (this.zscan) {                       // the Zero has been stepping bands: see where it is now, then go in one request
-      const fresh = this.held && Date.now() - this.held.t < 1200;
-      const now = fresh ? this.held.r : await this.readLcd();
-      if (now && now.band != null) this.ctlBand = now.band;
-      const n = (b - this.ctlBand + 3) % 3;
-      if (n) {
-        const prev = this.ctlBand;
-        // Presses held 250 ms: the 888 ignored 30 ms taps, and some 100 ms ones (2026-12-09).
-        await this.send(Array(n).fill("90 26 7F W250 90 26 00").join(" W200 "));
-        const r = await this.readEq(n === 1 ? prev : null);
-        if (r) this.ctlBand = r.band;
+    for (let tries = 0; tries < 4; tries++) {
+      const h = this.held, fresh = h && Date.now() - h.t < 1200 && h.r && h.r.band != null;
+      const now = fresh ? h.r.band : await this.litBand();
+      if (now == null) {
+        if (this.held && this.held.r && this.held.r.eqOff) throw new Error("the EQ is off on the 888: switch it to PRE to change the bands");
+        // No band label: a band press makes the 888 redraw it (and the band's values); then read where it is.
+        this.logNote(`${BAND_NAMES[b]}: 888 shows no band, pressing the band button to redraw it`);
+        await this.press(0x26); await this.readEq(null); continue;
       }
+      this.ctlBand = now;
+      if (now === b) return;
+      const n = (b - now + 3) % 3;
+      // Presses held 250 ms: the 888 ignored 30 ms taps, and some 100 ms ones (2026-12-09).
+      await this.send(Array(n).fill("90 26 7F W250 90 26 00").join(" W200 "));
+      await this.readEq(n === 1 ? now : null);            // waits for the new band; the loop reads it either way
     }
-    for (let tries = 0; tries < 4 && this.ctlBand !== b; tries++) {
-      const prev = this.ctlBand;
-      await this.press(0x26);
-      const r = await this.readEq(prev);
-      this.ctlBand = r ? r.band : (prev + 1) % 3;
-    }
-    if (this.ctlBand !== b) throw new Error("couldn't select " + BAND_NAMES[b] + " on the 888");
+    const end = await this.litBand();
+    if (end != null) this.ctlBand = end;
+    if (end !== b) throw new Error(`couldn't select ${BAND_NAMES[b]} on the 888 (it shows ${end == null ? "no band" : BAND_NAMES[end]}): nothing was turned`);
   },
   /* Read from 888: open the channel and read all three bands from the display (two band presses, no sweeps). */
   reading: false, readFailed: false,
@@ -920,7 +927,8 @@ const cv = document.getElementById("curve"), box = document.getElementById("curv
    Spectrum behind the curve. Live: the ESP32's GET /spectrum (an 888 output through a PCM1808 board; the 888 output
    is after the EQ, so EQ changes show in it; the ESP32 reads it with its own ADC or a PCM1808 board). Demo: a simulated voice with some low rumble, run through the page's EQ.
    =================================================================================== */
-const SPEC = { on: localStorage.getItem("eq8.spec") !== "0", db: null, f0: 20, f1: 20000, why: "", src: "", next: 0, busy: false };
+const SPEC = { on: localStorage.getItem("eq8.spec") !== "0", db: null, f0: 20, f1: 20000, why: "", src: "", next: 0, busy: false,
+  okAt: 0, gapAt: 0 };   // last good reading; when a run of missed readings began (0 = none)
 // dBFS shown from the bottom to the top of the graph: the ESP32's own ADC has about 60 dB of range, so its noise floor
 // sits near the bottom at -75; the PCM1808 (and the demo) use -100.
 const SPEC_HI = 0, specLo = () => (SPEC.src === "adc" ? -75 : -100);
@@ -949,9 +957,10 @@ function drawSpectrum(x, fx, W, H, pad, dpr) {
     x.quadraticCurveTo(px, py, (px + nx) / 2, (py + ny) / 2); px = nx; py = ny;
   }
   x.lineTo(px, py); x.lineTo(fx(SPEC.f1), py); px = fx(SPEC.f1);
-  x.save(); x.globalAlpha = 0.75; x.strokeStyle = grad; x.lineWidth = 1.5 * dpr; x.stroke(); x.restore();
+  const stale = link.kind !== "demo" && Date.now() - SPEC.okAt > 600;   // missed readings: keep the last one, dimmed
+  x.save(); x.globalAlpha = stale ? 0.3 : 0.75; x.strokeStyle = grad; x.lineWidth = 1.5 * dpr; x.stroke(); x.restore();
   x.lineTo(px, H - pad); x.closePath();
-  x.save(); x.globalAlpha = 0.2; x.fillStyle = grad; x.fill(); x.restore();
+  x.save(); x.globalAlpha = stale ? 0.08 : 0.2; x.fillStyle = grad; x.fill(); x.restore();
 }
 /* Demo: a voice (fundamental and formants that move about, syllables coming and going), low rumble and a noise
    floor, then the channel's EQ and high-pass, with the same quick rise and slower fall as the ESP32. */
@@ -987,7 +996,16 @@ async function liveSpectrum() {
     const d = new Array(j.n);
     for (let i = 0; i < j.n; i++) d[i] = parseInt(j.db.substr(2 * i, 2), 16) - 120;
     SPEC.db = d; SPEC.f0 = j.f0; SPEC.f1 = j.f1; SPEC.src = j.src || ""; SPEC.why = "";
-  } catch (e) { SPEC.db = null; SPEC.why = ""; SPEC.next = Date.now() + 1000; }
+    const now = Date.now();
+    if (SPEC.gapAt && now - SPEC.gapAt > 1500)     // a long gap: note it in the box's log, with what the page was doing
+      LiveLink.logNote(`spectrum: no reply for ${((now - SPEC.gapAt) / 1000).toFixed(1)} s (page ${LiveLink.busy() ? "sending" : "idle"})`);
+    SPEC.okAt = now; SPEC.gapAt = 0;
+  } catch (e) {
+    // A missed reading (slow reply, Wi-Fi hiccup): keep the last spectrum on screen, dimmed, and ask again soon.
+    if (!SPEC.gapAt) SPEC.gapAt = Date.now();
+    if (Date.now() - SPEC.okAt > 5000) SPEC.db = null;
+    SPEC.why = ""; SPEC.next = Date.now() + 250;
+  }
   finally { clearTimeout(to); SPEC.busy = false; }
 }
 setInterval(async () => {

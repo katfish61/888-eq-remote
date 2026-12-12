@@ -14,6 +14,7 @@
  */
 #include <string.h>
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "esp_log.h"
 #include "esp_event.h"
 #include "esp_netif.h"
@@ -38,6 +39,37 @@ static esp_err_t index_handler(httpd_req_t *req)
     return httpd_resp_send(req, (const char *)eq_html_gz_start, eq_html_gz_end - eq_html_gz_start);
 }
 
+/* Slow requests in their own task. The server has one task, so a /send with W<ms> waits (band presses held 250 ms)
+   or a /status?hold=1 waiting for a band step held up everything else for up to a second at a time, and the page's
+   spectrum stopped for 3-4 s while it was sending (2026-12-12). These now run here, one at a time and in order. */
+typedef esp_err_t (*handler_fn)(httpd_req_t *);
+typedef struct { httpd_req_t *req; handler_fn fn; } slow_job;
+static QueueHandle_t s_slowq;
+
+static void slow_task(void *arg)
+{
+    slow_job j;
+    for (;;) if (xQueueReceive(s_slowq, &j, portMAX_DELAY) == pdTRUE) { j.fn(j.req); httpd_req_async_handler_complete(j.req); }
+}
+
+static esp_err_t defer(httpd_req_t *req, handler_fn fn)
+{
+    httpd_req_t *copy;
+    if (!s_slowq || httpd_req_async_handler_begin(req, &copy) != ESP_OK) return fn(req);
+    slow_job j = { copy, fn };
+    if (xQueueSend(s_slowq, &j, pdMS_TO_TICKS(200)) != pdTRUE) { fn(copy); httpd_req_async_handler_complete(copy); }
+    return ESP_OK;
+}
+
+static esp_err_t send_route(httpd_req_t *req) { return defer(req, mcu_send_handler); }
+
+static esp_err_t status_route(httpd_req_t *req)
+{
+    char q[32];
+    bool hold = httpd_req_get_url_query_str(req, q, sizeof q) == ESP_OK && strstr(q, "hold=1");
+    return hold ? defer(req, mcu_status_handler) : mcu_status_handler(req);
+}
+
 static void start_http(void)
 {
     httpd_handle_t server;
@@ -47,15 +79,15 @@ static void start_http(void)
     cfg.lru_purge_enable = true;
     cfg.stack_size = 6144;
     cfg.max_open_sockets = 12;   /* Safari opens several connections; with 7 the oldest were closed mid-request */
-    /* One server task: a /send with W<ms> waits holds up other requests meanwhile. The page sends and reads in
-       turn anyway, so that's fine. */
+    s_slowq = xQueueCreate(8, sizeof(slow_job));
+    xTaskCreate(slow_task, "http_slow", 6144, NULL, 5, NULL);
     ESP_ERROR_CHECK(httpd_start(&server, &cfg));
     const httpd_uri_t uris[] = {
         { .uri = "/", .method = HTTP_GET, .handler = index_handler },
         { .uri = "/eq.html", .method = HTTP_GET, .handler = index_handler },
-        { .uri = "/status", .method = HTTP_GET, .handler = mcu_status_handler },
+        { .uri = "/status", .method = HTTP_GET, .handler = status_route },
         { .uri = "/log", .method = HTTP_GET, .handler = mcu_log_handler },
-        { .uri = "/send", .method = HTTP_POST, .handler = mcu_send_handler },
+        { .uri = "/send", .method = HTTP_POST, .handler = send_route },
         { .uri = "/replug", .method = HTTP_POST, .handler = mcu_replug_handler },
         { .uri = "/away", .method = HTTP_POST, .handler = mcu_away_handler },
         { .uri = "/back", .method = HTTP_POST, .handler = mcu_back_handler },
