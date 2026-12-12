@@ -25,7 +25,7 @@ The page itself is [`zero/web/eq.html`](zero/web/eq.html); both boxes serve it.
   appear there.
 - Shows the channel's name and trim.
 - **Spectrum analyser** (ESP32, optional): the channel's sound drawn behind the EQ curve, from an 888 output through
-  five parts on a 3.5 mm cable or a £3 PCM1808 board. See [`esp32/README.md`](esp32/README.md#spectrum-analyser-optional).
+  five parts in a small inline box or a £3 PCM1808 board. See [`esp32/README.md`](esp32/README.md#spectrum-analyser-optional).
 
 ![A narrow mid-band notch at 2 kHz on channel 5](docs/eq-notch.png)
 

@@ -432,6 +432,9 @@ class API(http.server.BaseHTTPRequestHandler):
             return self._reply(200, "ok\n")
         if self.path.startswith("/send"):
             raw = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
+            raw, _, note = raw.partition("#")          # "... # text": what the page meant, for the log
+            if note.strip():
+                log("--", b"", "page: " + note.strip()[:70])
             try:
                 # Hex bytes, optionally with W<ms> waits between them ("90 26 7F W30 90 26 00"): a whole band step
                 # or knob turn in one request, since each request to the Zero W costs ~0.25 s (2026-12-09).
@@ -443,6 +446,8 @@ class API(http.server.BaseHTTPRequestHandler):
                     else:
                         cur.append(int(tok, 16))
                 parts.append(cur)
+                if note.strip() and not any(isinstance(x, list) and x for x in parts):
+                    return self._reply(200, "ok\n")       # a note alone
                 if not any(isinstance(x, list) and x for x in parts) or any(
                         isinstance(x, list) and any(not 0 <= b <= 255 for b in x) for x in parts):
                     raise ValueError("bytes 00-FF")

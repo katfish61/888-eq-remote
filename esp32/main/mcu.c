@@ -135,6 +135,16 @@ static void label_of(const char *lcd, char out[8])
     for (int i = 6; i >= 0 && out[i] == ' '; i--) out[i] = 0;
 }
 
+/* Which band the 888 shows lit now, for the log: "LF", "MF", "HF", or "no band" off the EQ screen. */
+static const char *lit_band(void)
+{
+    static const char *names[] = {"LF", "MF", "HF"};
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    int b = band_of(s_lcd);
+    xSemaphoreGive(s_lock);
+    return b >= 0 ? names[b] : "no band";
+}
+
 /* Keep the display as last seen for each band of the open channel (call with s_lock held). On a channel change the
    888 sends the new channel's values first, then its number, then the band label, so until the band label is redrawn
    the display mixes the new channel with the old band name: no snapshot then (it made the page show wrong values for
@@ -361,6 +371,13 @@ static void scanner_task(void *arg)
             }
             if (answered) s_scan_ok++; else s_scan_miss++;
             vTaskDelay(pdMS_TO_TICKS(120));            /* let the new band's values arrive */
+            /* In the events log while the page was recently busy (a step there can race the page's own band
+               choice), and whenever the 888 didn't answer; otherwise only in the full log (one every ~0.5 s). */
+            static const char *names[] = {"LF", "MF", "HF"};
+            char note[64];
+            snprintf(note, sizeof note, "band step %s -> %s%s", before >= 0 ? names[before] : "?", lit_band(),
+                     answered ? "" : " (no answer yet)");
+            mcu_log(!answered || now_s() - s_page_t < 8.0 ? "--" : "  ", NULL, 0, note);
         }
         xSemaphoreGive(s_scan_lock);
     }
@@ -470,7 +487,15 @@ static esp_err_t reply(httpd_req_t *req, const char *status, const char *text)
     return httpd_resp_sendstr(req, text);
 }
 
-/* Hex bytes, optionally with W<ms> waits between them: a whole press, band step or knob turn in one request. */
+static void sent_note(const uint8_t *d, size_t n)
+{
+    char note[40];
+    snprintf(note, sizeof note, "sent via /send (888 on %s)", lit_band());
+    mcu_log("->", d, n, note);
+}
+
+/* Hex bytes, optionally with W<ms> waits between them: a whole press, band step or knob turn in one request.
+   Text after '#' is a note from the page, logged as it arrives (a note alone is fine). */
 esp_err_t mcu_send_handler(httpd_req_t *req)
 {
     char body[1024];
@@ -481,6 +506,15 @@ esp_err_t mcu_send_handler(httpd_req_t *req)
         got += r;
     }
     body[got] = 0;
+    /* "... # text": what the page meant by these bytes, for the events log (e.g. "LF gain +11 > 0"). */
+    char *note = strchr(body, '#');
+    if (note) {
+        *note++ = 0;
+        while (*note == ' ') note++;
+        char line[96];
+        snprintf(line, sizeof line, "page: %.70s (888 on %s)", note, lit_band());
+        mcu_log("--", NULL, 0, line);
+    }
     if (!usb_icon_mounted()) return reply(req, "400 Bad Request", "error: not connected to the recorder\n");
     s_page_t = now_s();
     uint8_t out[128];
@@ -488,7 +522,7 @@ esp_err_t mcu_send_handler(httpd_req_t *req)
     int sent = 0;
     for (char *tok = strtok(body, " ,\r\n\t"); tok; tok = strtok(NULL, " ,\r\n\t")) {
         if (tok[0] == 'W' || tok[0] == 'w') {
-            if (n) { send_midi(out, n); mcu_log("->", out, n, "sent via /send"); sent += n; n = 0; }
+            if (n) { send_midi(out, n); sent_note(out, n); sent += n; n = 0; }
             int ms = atoi(tok + 1);
             vTaskDelay(pdMS_TO_TICKS(ms < 0 ? 0 : ms > 1000 ? 1000 : ms));
             continue;
@@ -498,9 +532,9 @@ esp_err_t mcu_send_handler(httpd_req_t *req)
         if (*e || b < 0 || b > 255) return reply(req, "400 Bad Request", "error: bytes 00-FF\n");
         if (n < sizeof out) out[n++] = (uint8_t)b;
     }
-    if (n) { send_midi(out, n); mcu_log("->", out, n, "sent via /send"); sent += n; }
+    if (n) { send_midi(out, n); sent_note(out, n); sent += n; }
     s_page_t = now_s();
-    if (!sent) return reply(req, "400 Bad Request", "error: bytes 00-FF\n");
+    if (!sent && !note) return reply(req, "400 Bad Request", "error: bytes 00-FF\n");
     return reply(req, "200 OK", "ok\n");
 }
 

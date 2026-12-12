@@ -57,8 +57,8 @@ The page can draw the 888's sound behind the EQ curve, about 10 times a second. 
 888 output, in one of two ways. It finds which one is fitted by itself (and checks again every few seconds), so the
 same firmware file works with either, or with neither: then the page shows "spectrum: no audio input".
 
-**Option A: the ESP32's own ADC.** Five parts on a 3.5 mm cable; fits in the case with the board. About 50 dB of
-range, which is plenty for a display.
+**Option A: the ESP32's own ADC.** Five parts in a small inline box with a 3.5 mm socket, and a thin cable to the
+board. About 50-60 dB of range, which is plenty for a display.
 ```
 3.5 mm tip (L)    ──[47k]──┐
 3.5 mm ring (R)   ──[47k]──┴──┤├── 1 µF ──┬── GPIO 1
@@ -70,34 +70,38 @@ GPIO 1 at half the supply; the 1 µF passes the audio and keeps the 888's output
 
 | Part | Qty | Notes |
 |---|---|---|
-| 47 kΩ resistor | 2 | Any wattage: 1/4 W is easiest to handle, but 1/8 W or a tiny SMD one is plenty (they carry under 1 mW) |
+| 47 kΩ resistor | 2 | Any wattage (they carry under 1 mW); 1/8 W keeps it small |
 | 100 kΩ resistor | 2 | Same |
-| 1 µF capacitor | 1 | Ceramic ("105") or film, 10 V or more. An electrolytic works with its + leg toward GPIO 1 |
-| 3.5 mm stereo plug | 1 | Metal, solder type, with a long barrel (e.g. Rean/Neutrik): the 47k resistors go inside it. On a 4-pole (TRRS) plug, wire both Ring 2 and Sleeve to GND |
-| Shielded single-core cable | ~0.5 m | Guitar or mic lead: just long enough to reach X5/X6 |
-| Heat-shrink, short wire | | Sleeves for every lead; short wires to 3V3 and GND |
+| 1 µF ceramic capacitor | 1 | Marked "105", 10 V or more. Ceramic is a few mm across and has no + or -; an electrolytic works (+ toward GPIO 1) but is bulkier |
+| 3.5 mm stereo socket | 1 | PCB-mount or cable-mount |
+| Small box | 1 | e.g. Hammond 1551 size (about 35 × 35 × 20 mm), or a lump of 12-19 mm heat-shrink |
+| Stripboard | 1 | A stamp-sized piece |
+| 2-core shielded cable | short | Mic cable: two cores plus a screen. Just long enough to reach the ESP32 |
+| 3.5 mm stereo cable | 1 | Any ordinary one, from X5/X6 to the box |
 
-**Building it** (47k in the plug, the rest in the case, a fixed cable between):
+**Building it:**
 ```
- plug shell                         cable (shielded)           in the case
- tip  (L) ──[47k]──┐
- ring (R) ──[47k]──┴── core ─────────────────────── ┤├ 1 µF ──┬── GPIO 1
-                                                              ├──[100k]── 3V3
- sleeve   ─────────── screen ───────────────────────── GND    └──[100k]── GND
+X5/X6 ─ 3.5 mm cable ─► inline box                                  2-core shielded       ESP32
+                        tip  (L) ──[47k]──┐
+                        ring (R) ──[47k]──┴──┤├ 1 µF ──┬─────────── core 1 ──────────── GPIO 1
+                                                       ├──[100k]─── core 2 ──────────── 3V3
+                                                       └──[100k]──┐
+                        sleeve ───────────────────────────────────┴─ screen ─────────── GND
 ```
-1. Drill a hole in the case just big enough for the cable. Thread the cable through it, and through the plug's
-   cover, before soldering either end.
-2. **Plug:** one 47k to the tip tab, one to the ring tab; twist their free ends together with the cable core and
-   solder. Screen to the sleeve tab. Sleeve each resistor in heat-shrink: the metal shell is GND, and a bare lead
-   touching it shorts the signal. Close the cover.
-3. **Case:** tie a knot (or a tight cable tie) in the cable just inside the hole, so a tug pulls on the case and
-   not the joints, and leave a short loop of slack. Core → 1 µF → GPIO 1; 100k from GPIO 1 to 3V3; 100k from GPIO 1
-   to GND; screen to GND. Keep the GPIO 1 end short and solder the 100k pair as close to the pins as you can.
-   Heat-shrink every lead.
-4. **Check with a meter** before plugging it in: tip to ring about 94k; tip or ring to sleeve, no connection. With
-   the board powered and nothing in the plug, GPIO 1 reads about 1.65 V.
-5. Plug into X5/X6 and turn on **Spectrum** on the page: it changes from "no audio input" to a live display within
-   about 5 seconds.
+
+1. Drill the box: one hole for the socket (or a slot if it's PCB-mount), one just big enough for the cable. Drill a
+   small hole in the ESP32's case for the other end. Thread the cable through both before soldering.
+2. **Stripboard:** socket tip → 47k, socket ring → 47k, both 47k to one strip (the mix). Mix strip → 1 µF → a
+   second strip (the GPIO 1 line). From the GPIO 1 line: one 100k to a 3V3 strip, one 100k to a GND strip. Socket
+   sleeve to the GND strip.
+3. **Cable at the box:** core 1 to the GPIO 1 line, core 2 to the 3V3 strip, the screen to the GND strip. Tie a
+   knot in the cable inside the box so a tug pulls on the box, not the joints.
+4. **Cable at the ESP32:** core 1 to GPIO 1, core 2 to 3V3, the screen to GND. Knot it inside the case too.
+   Heat-shrink every joint.
+5. **Check with a meter** before connecting the 888: socket tip to ring about 94k; tip or ring to sleeve, no
+   connection. With the board powered, GPIO 1 reads about 1.65 V.
+6. Plug an ordinary 3.5 mm cable from X5/X6 into the box and turn on **Spectrum** on the page: it shows a live
+   display within about 5 seconds.
 
 **Option B: a PCM1808 board** (about £3): 24-bit, 90+ dB of range, a cleaner picture of quiet sounds. Look for a
 module with FMT, MD0 and MD1 pins (or pads), and ideally a 3.5 mm input socket.

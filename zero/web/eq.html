@@ -389,7 +389,12 @@ const LiveLink = {
   awake: false,    // has an EQ knob been turned since SEL? (the first turn only brings up the EQ screen)
   want(ch, key) { this.scanAt = Date.now() + 3000; this.queue.add(ch + ":" + key); this.run(); },
   busy() { return this.queue.size > 0 || this.running || this.scanning; },
+  /* A note for the box's events log, sent with the next request ("... # LF gain +11 > 0"): the log then shows what
+     each burst of bytes was meant to do and which band the 888 had lit. ESP32 only (an older Zero rejects it). */
+  note: "",
   async send(hex) {
+    if (this.note && this.box === "ESP32") { hex += " # " + this.note; }
+    this.note = "";
     const r = await fetch(this.host + "/send", { method: "POST", body: hex });
     if (!r.ok) throw new Error(await r.text());
     await sleep(20);
@@ -400,6 +405,10 @@ const LiveLink = {
     // too; the Zero's "100 ms" presses took ~300 ms (2026-12-09).
     if (this.viaZero) { await this.send(`90 ${hx(note)} 7F W250 90 ${hx(note)} 00`); await sleep(100); return; }
     await this.send(`90 ${hx(note)} 7F`); await sleep(150); await this.send(`90 ${hx(note)} 00`); await sleep(150);
+  },
+  async logNote(text) {
+    if (this.box !== "ESP32") return;
+    try { await fetch(this.host + "/send", { method: "POST", body: "# " + text }); } catch (e) { /* only a log line */ }
   },
   async hold(note) { await this.send(`90 ${hx(note)} 7F`); await sleep(1500); await this.send(`90 ${hx(note)} 00`); await sleep(300); },
   /* Turn knob by n counts, at most 15 a message. A multi-count message that would go past the bottom is ignored
@@ -455,7 +464,9 @@ const LiveLink = {
      goes live from "no channel screen open" and always opens the channel itself. */
   async readLcd() {
     const s = await (await fetch(this.host + "/status?hold=1", { cache: "no-store" })).json();
-    return parseLcd(s.lcd);
+    const r = parseLcd(s.lcd);
+    this.held = { t: Date.now(), r };          // toBand() trusts a reading this fresh
+    return r;
   },
   /* Wait for a complete reading of the lit band that differs from prev (a band number, or null for any), seen the
      same twice in a row: the 888 sends the new band's name a few ms before its values, so a single reading could
@@ -683,11 +694,23 @@ const LiveLink = {
   fixes: 0,
   async check(id, ch, bi, k) {
     await sleep(120);
-    const r = await this.readLcd();
-    if (!r || r.band !== bi || r[k] == null) return;
+    let r = await this.readLcd(), moved = false;
+    // Confirm this band's value, not whichever band is lit: a check that gave up when another band was lit let a
+    // missed change go unnoticed, and the box's band readings later put the old values back (2026-12-12).
+    for (let i = 0; i < 3 && !(r && r.band === bi && r[k] != null); i++) {
+      if (r && r.band != null && r.band !== bi) { moved = true; await this.toBand(bi); }
+      else await sleep(150);
+      r = await this.readLcd();
+    }
+    if (!(r && r.band === bi && r[k] != null)) {
+      this.logNote(`check ${BAND_NAMES[bi]} ${k}: couldn't read it`);
+      flash(`Couldn't confirm ${BAND_NAMES[bi]} on the 888: tap Re-read to check`); return;
+    }
+    if (moved) { this.logNote(`check ${BAND_NAMES[bi]} ${k}: 888 had moved band`); flash(`The 888 had moved off ${BAND_NAMES[bi]} during a send: checked it again`); }
     const c = conf[ch].bands[bi], v = r[k];
     const ok = k === "g" ? v === c.g : k === "q" ? Math.abs(v - c.q) < 0.05 : r.fk ? Math.abs(v - c.f) <= 50 : v === c.f;
     if (ok) { this.fixes = 0; return; }
+    this.logNote(`check ${BAND_NAMES[bi]} ${k}: 888 shows ${v}, page had ${c[k]}`);
     c[k] = k === "q" ? roundQ(v) : v;
     flash(`888 shows ${BAND_NAMES[bi]} ${k === "g" ? v + " dB" : k === "q" ? "Q " + v : fmtF(v)}: page corrected`);
     if (this.fixes++ < 2) this.queue.add(id);                // dial again from the 888's value
@@ -770,6 +793,18 @@ const LiveLink = {
     if (key === "hpf.f") { await this.turn(5, Math.round((t.f - c.f) / HPF_STEP), c.f, HPF_STEP, HPF_MIN); c.f = t.f; return; }
     const bi = +key[1];
     await this.wake(); await this.toBand(bi);
+    if (k === "g" || k === "q" || k === "f") {
+      // Right before turning, make sure the 888 still has this band lit: a band step that landed late turned the
+      // wrong band's knob and the page didn't notice (LF went back to its old gain, 2026-12-12).
+      const now = await this.readLcd();
+      if (!now || now.band !== bi) {
+        this.logNote(`${BAND_NAMES[bi]}: 888 on ${now && now.band != null ? BAND_NAMES[now.band] : "no band"} before the turn, selecting again`);
+        if (now && now.band != null) this.ctlBand = now.band;
+        await this.toBand(bi);
+      }
+      const name = { g: "gain", q: "Q", f: "freq" }[k];
+      this.note = `${BAND_NAMES[bi]} ${name} ${c[k]} > ${t[k]}`;
+    }
     if (k === "active") { await this.press(0x25); c.active = t.active; return; }
     if (k === "shelf") { if (bi !== 1) await this.press(0x27); c.shelf = t.shelf; return; }
     if (k === "g") { await this.turn(6, t.g - c.g, c.g, 1, -G_RANGE); c.g = t.g; return this.check(id, ch, bi, "g"); }
