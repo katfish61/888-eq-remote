@@ -13,6 +13,15 @@ config EQ8_AP_CHANNEL
     range 1 13
     default 6
 
+config EQ8_WIFI_TX_DBM
+    int "Wi-Fi transmit power, dBm (2-20)"
+    range 2 20
+    default 8
+    help
+        Low by default: at full power (about 20 dBm) each Wi-Fi burst dipped the supply and showed on the spectrum
+        analyser's ADC input as a block of noise below 500 Hz. 8 dBm reaches a tablet across a room. Raise it if
+        the tablet drops the hotspot at the distance you work at.
+
 config EQ8_AP_IP
     string "Hotspot address"
     default "10.42.0.1"
@@ -71,9 +80,11 @@ config EQ8_SPEC_DIN
     default 7
 
 config EQ8_SPEC_ADC_GPIO
-    int "Built-in ADC input GPIO (ADC1: GPIO 1-10)"
+    int "Built-in ADC input GPIO (ADC1: GPIO 1-10; 0 = find it on GPIO 1 or 10)"
     depends on EQ8_SPEC_SRC_AUTO || EQ8_SPEC_SRC_ADC
-    range 1 10
-    default 1
+    range 0 10
+    default 0
+    help
+        0 looks for the ADC circuit on GPIO 1, then GPIO 10.
 
 endmenu

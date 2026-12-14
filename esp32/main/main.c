@@ -170,6 +170,8 @@ static void start_wifi(void)
     }
     ESP_ERROR_CHECK(esp_wifi_start());
     esp_wifi_set_ps(WIFI_PS_NONE);  /* lower latency */
+    /* Units of 0.25 dBm. At full power the bursts showed on the ADC spectrum as noise below 500 Hz (2026-12-14). */
+    esp_wifi_set_max_tx_power(CONFIG_EQ8_WIFI_TX_DBM * 4);
     ESP_LOGI(TAG, "hotspot \"%s\" on channel %d, http://%s/", CONFIG_EQ8_AP_SSID, CONFIG_EQ8_AP_CHANNEL, CONFIG_EQ8_AP_IP);
 }
 

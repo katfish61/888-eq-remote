@@ -144,13 +144,17 @@ Either way:
   already the 888's controller. The TA3 outputs work too, but need a TA3 plug and are hotter than needed.
 - **What you see** is whatever that output carries, after the EQ, so EQ changes show straight away. Solo (PFL) a
   channel on the 888 to see it on its own, or send a bus to a spare output.
+- **Wi-Fi power:** the hotspot transmits at 8 dBm, not the usual 20. At full power each Wi-Fi burst dipped the
+  board's supply and showed on the ADC input as a block of noise below about 500 Hz that no 888 filter could remove
+  (it gets in after the 888). 8 dBm still reaches a tablet across a room; if yours drops the hotspot at your working
+  distance, raise "Wi-Fi transmit power" in menuconfig.
 - Pins, and forcing one input, are in menuconfig ("888 EQ box"); the analyser can be turned off there too.
 - `http://10.42.0.1/spectrum` gives the raw numbers: the input in use (`src`), and 120 bands from 20 Hz to 20 kHz in
   dBFS + 120, as hex.
 - The **Spectrum** button on the page turns the display on and off. In demo mode it shows a simulated voice.
 
 ## Differences from the Zero
-- Its own 2.4 GHz hotspot (up to 4 devices) at 10.42.0.1.
+- Its own 2.4 GHz hotspot (up to 4 devices) at 10.42.0.1, at low power (8 dBm: across a room, not a building).
 - USB serial `EQ8-ESP-01` (the Zero is `EQ8-ZERO-01`; the real iCON's is different again). Two controllers with the
   same serial made the 888 put the iCON on 9-16.
 - The log is kept in memory (the last 300 lines), not on a card.

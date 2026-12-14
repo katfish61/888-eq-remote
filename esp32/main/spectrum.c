@@ -189,24 +189,33 @@ static int read_pin(adc_oneshot_unit_handle_t u, adc_channel_t ch)
 
 /* Is the bias circuit on the pin? With it, the internal pull-down/pull-up (~45k) only move the pin part way; on a
    bare pin they take it to the rail. */
-static bool adc_circuit_present(adc_unit_t unit, adc_channel_t ch)
+static bool adc_circuit_present(int gpio, adc_unit_t unit, adc_channel_t ch)
 {
     adc_oneshot_unit_handle_t u;
     adc_oneshot_unit_init_cfg_t uc = { .unit_id = unit };
     if (adc_oneshot_new_unit(&uc, &u) != ESP_OK) return false;
     adc_oneshot_chan_cfg_t chc = { .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_12 };
     adc_oneshot_config_channel(u, ch, &chc);
-    gpio_pullup_dis(CONFIG_EQ8_SPEC_ADC_GPIO); gpio_pulldown_en(CONFIG_EQ8_SPEC_ADC_GPIO);
+    gpio_pullup_dis(gpio); gpio_pulldown_dis(gpio);
+    int mid = read_pin(u, ch);
+    gpio_pulldown_en(gpio);
     int lo = read_pin(u, ch);
-    gpio_pulldown_dis(CONFIG_EQ8_SPEC_ADC_GPIO); gpio_pullup_en(CONFIG_EQ8_SPEC_ADC_GPIO);
+    gpio_pulldown_dis(gpio); gpio_pullup_en(gpio);
     int hi = read_pin(u, ch);
-    gpio_pullup_dis(CONFIG_EQ8_SPEC_ADC_GPIO);
+    gpio_pullup_dis(gpio);
     adc_oneshot_del_unit(u);
+    /* On the serial log when a pin's readings change: why a circuit was or wasn't seen on it. */
+    static int last_lo[11] = {-999, -999, -999, -999, -999, -999, -999, -999, -999, -999, -999}, last_hi[11];
+    if (gpio >= 0 && gpio <= 10 && (abs(lo - last_lo[gpio]) > 150 || abs(hi - last_hi[gpio]) > 150)) {
+        ESP_LOGI(TAG, "GPIO %d no pull %d, pull-down %d, pull-up %d (of 4095): %s", gpio, mid, lo, hi,
+                 lo > 300 && hi < 3800 ? "bias circuit there" : "no bias circuit");
+        last_lo[gpio] = lo; last_hi[gpio] = hi;
+    }
     return lo > 300 && hi < 3800;
 }
 
 /* Runs until the pin stops looking biased (circuit unplugged): the average leaves the middle of the range. */
-static void run_adc(adc_unit_t unit, adc_channel_t ch)
+static void run_adc(int gpio, adc_unit_t unit, adc_channel_t ch)
 {
     adc_continuous_handle_t h;
     adc_continuous_handle_cfg_t hc = { .max_store_buf_size = 8 * 480 * SOC_ADC_DIGI_RESULT_BYTES,
@@ -218,7 +227,7 @@ static void run_adc(adc_unit_t unit, adc_channel_t ch)
                                    .format = ADC_DIGI_OUTPUT_FORMAT_TYPE2, .pattern_num = 1, .adc_pattern = &pat };
     if (adc_continuous_config(h, &cc) != ESP_OK || adc_continuous_start(h) != ESP_OK) { adc_continuous_deinit(h); return; }
     s_src = "adc";
-    ESP_LOGI(TAG, "audio from the ESP32's ADC on GPIO %d", CONFIG_EQ8_SPEC_ADC_GPIO);
+    ESP_LOGI(TAG, "audio from the ESP32's ADC on GPIO %d", gpio);
     static uint8_t buf[480 * SOC_ADC_DIGI_RESULT_BYTES];
     float mean = 2048; int off_mid = 0;
     for (;;) {
@@ -241,16 +250,29 @@ static void run_adc(adc_unit_t unit, adc_channel_t ch)
 static void spectrum_task(void *arg)
 {
 #if CONFIG_EQ8_SPEC_SRC_AUTO || CONFIG_EQ8_SPEC_SRC_ADC
-    adc_unit_t unit; adc_channel_t ch;
-    bool adc_ok = adc_continuous_io_to_channel(CONFIG_EQ8_SPEC_ADC_GPIO, &unit, &ch) == ESP_OK && unit == ADC_UNIT_1;
-    if (!adc_ok) ESP_LOGW(TAG, "GPIO %d isn't an ADC1 pin (use GPIO 1-10)", CONFIG_EQ8_SPEC_ADC_GPIO);
+    /* GPIO 1, or GPIO 10 (at the USB end, away from the antenna): the circuit is looked for on each. GPIO 10 is
+       untested: on the board tried (2026-12-14) its pad didn't reach the chip. Set a pin in menuconfig for one only. */
+#if CONFIG_EQ8_SPEC_ADC_GPIO
+    static const int pins[] = {CONFIG_EQ8_SPEC_ADC_GPIO};
+#else
+    static const int pins[] = {1, 10};
+#endif
+    enum { NPINS = sizeof pins / sizeof pins[0] };
+    adc_unit_t unit[NPINS]; adc_channel_t ch[NPINS]; bool adc_ok[NPINS];
+    for (int i = 0; i < NPINS; i++) {
+        adc_ok[i] = adc_continuous_io_to_channel(pins[i], &unit[i], &ch[i]) == ESP_OK && unit[i] == ADC_UNIT_1;
+        if (!adc_ok[i]) ESP_LOGW(TAG, "GPIO %d isn't an ADC1 pin (use GPIO 1-10)", pins[i]);
+    }
 #endif
     for (;;) {
 #if CONFIG_EQ8_SPEC_SRC_AUTO || CONFIG_EQ8_SPEC_SRC_PCM1808
         if (run_pcm1808()) { no_input("PCM1808 audio stopped"); continue; }
 #endif
 #if CONFIG_EQ8_SPEC_SRC_AUTO || CONFIG_EQ8_SPEC_SRC_ADC
-        if (adc_ok && adc_circuit_present(unit, ch)) { run_adc(unit, ch); no_input("ADC input unplugged"); continue; }
+        int found = -1;
+        for (int i = 0; i < NPINS && found < 0; i++)
+            if (adc_ok[i] && adc_circuit_present(pins[i], unit[i], ch[i])) found = i;
+        if (found >= 0) { run_adc(pins[found], unit[found], ch[found]); no_input("ADC input unplugged"); continue; }
 #endif
 #if CONFIG_EQ8_SPEC_SRC_PCM1808
         no_input("no PCM1808 board");
