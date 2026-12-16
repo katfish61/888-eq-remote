@@ -31,6 +31,11 @@ The page itself is [`zero/web/eq.html`](zero/web/eq.html); both boxes serve it.
 
 <sub>Screenshots from the page's demo mode, which runs without a box: open `zero/web/eq.html` in a browser.</sub>
 
+**In use:** music through an 888 channel, the EQ moved on the iPad, with the 888 and an iCON following and the
+spectrum drawn behind the curve. Sound recorded from the 888's output.
+
+[![Video: the EQ page on an iPad changing an 888 channel's EQ while music plays (85 s, with sound)](docs/eq-demo.jpg)](docs/eq-demo.mp4)
+
 ## What it can't do
 - **Pre / Post EQ:** the 888 doesn't show or accept Pre vs Post from a controller. Set it on the 888 (the page
   has a note of it). Off / on works.
