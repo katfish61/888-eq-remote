@@ -14,6 +14,11 @@ It works through a small box on the 888's USB port that the 888 takes for a seco
 
 The page itself is [`zero/web/eq.html`](zero/web/eq.html); both boxes serve it.
 
+[![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070ba?logo=paypal&logoColor=white)](https://paypal.me/keithtunney)
+
+If it saves you time on set and you'd like to say thanks, contributions are welcome through
+[PayPal](https://paypal.me/keithtunney).
+
 > Not a Sound Devices or iCON product, and not affiliated with either. Free to use, at your own risk. Try it on a
 > test setup before a job, use it between takes with care, and keep the 888's own controls in reach.
 
